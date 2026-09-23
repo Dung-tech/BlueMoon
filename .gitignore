@@ -1,11 +1,34 @@
+# Maven / Java
 HELP.md
 target/
-data/
 !.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
 
-### STS ###
+# Database trên máy
+data/
+
+# Frontend
+node_modules/
+yarn.lock
+FrontEnd/build/
+FrontEnd/coverage/
+FrontEnd/.env
+FrontEnd/.env.local
+FrontEnd/.env.development.local
+FrontEnd/.env.test.local
+FrontEnd/.env.production.local
+FrontEnd/.pnp
+FrontEnd/.pnp.js
+FrontEnd/.vercel
+
+# Cấu hình máy local, không commit bí mật
+application-local.properties
+application-*.local.properties
+
+# Script chạy riêng trên máy này
+start-project.bat
+stop-project.bat
+
+# IDE
 .apt_generated
 .classpath
 .factorypath
@@ -13,22 +36,23 @@ data/
 .settings
 .springBeans
 .sts4-cache
-
-### IntelliJ IDEA ###
 .idea
 *.iws
 *.iml
 *.ipr
-
-### NetBeans ###
+.vscode/
 /nbproject/private/
 /nbbuild/
 /dist/
 /nbdist/
 /.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
 
-### VS Code ###
-.vscode/
+# Hệ điều hành và log
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+hs_err_pid*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
