@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng nhập — BlueMoon</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <div class="brand big"><span class="logo">🌙</span><div><strong>BlueMoon</strong><small>Hệ thống quản lý chung cư</small></div></div>
+    <p class="muted">Chung cư BlueMoon · Ngã tư Văn Phú · 30 tầng</p>
+    <form id="loginForm" class="form-grid" autocomplete="on">
+      <label class="field full"><span>Tên đăng nhập</span><input name="username" required autocomplete="username"></label>
+      <label class="field full"><span>Mật khẩu</span><input name="password" type="password" required autocomplete="current-password"></label>
+      <div id="loginError" class="form-error full" hidden></div>
+      <button class="btn primary full big" type="submit">Đăng nhập</button>
+    </form>
+    <div class="demo">
+      <span>Tài khoản demo:</span>
+      <button type="button" class="btn ghost sm" data-demo="admin|Admin@123">👔 Ban quản trị</button>
+      <button type="button" class="btn ghost sm" data-demo="cu_dan1|Cudan@123">🏠 Cư dân (căn 1205)</button>
+    </div>
+    <p class="muted small">API docs: <a href="/swagger-ui.html" target="_blank" rel="noopener">Swagger UI</a></p>
+  </main>
+  <script type="module" src="js/login.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BlueMoon</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="loading">Đang chuyển hướng…</div>
+  <script type="module">
+    import { session } from './js/api.js';
+    import { homeFor } from './js/auth.js';
+    const user = session.user();
+    location.replace(session.token() && user ? homeFor(user) : 'login.html');
+  </script>
+</body>
+</html>
