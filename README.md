@@ -9,6 +9,8 @@ Phần mềm quản lý thu phí và cư dân cho **chung cư BlueMoon** (ngã t
 | Frontend | HTML5 · CSS3 · JavaScript ES6 thuần (không React/Node), phục vụ bởi Nginx |
 | Triển khai / kiểm thử | Docker Desktop · Docker Compose · JUnit 5 + MockMvc (H2) |
 
+**Hồ sơ môn Kỹ thuật phần mềm (IT4082):** xem [docs/README.md](docs/README.md) (SRS, SDD, Test Plan & Report, quy trình nhóm & demo, GitHub Actions CI).
+
 ---
 
 ## 1. Kiến trúc
@@ -138,3 +140,19 @@ docker run --rm -v "${PWD}\Backend:/app" -w /app maven:3.9-eclipse-temurin-17 mv
 - Không commit bí mật: `application.properties` chỉ đọc biến môi trường; `.env` nằm trong `.gitignore`.
 - **Các mật khẩu DB / mail / JWT secret từng bị commit ở lịch sử Git cũ cần được đổi (xoay vòng).**
 - JWT ký HMAC-SHA (HS256/HS384/HS512 tự chọn theo độ dài secret, tối thiểu 32 byte), BCrypt cho mật khẩu, phân quyền theo URL `/api/admin/**` (ADMIN) và `/api/resident/**` (RESIDENT/ADMIN).
+
+
+---
+
+## 7. Tài liệu KTPM & CI
+
+Bộ hồ sơ Kỹ thuật phần mềm (IT4082 / IEEE 830, tiếng Việt) và cổng kiểm thử tự động:
+
+| Tài liệu | Mô tả |
+|---|---|
+| [docs/README.md](docs/README.md) | Mục lục hồ sơ, hướng dẫn xem sơ đồ Mermaid, checklist nộp bài cuối kỳ |
+| [docs/01-SRS.md](docs/01-SRS.md) | Đặc tả yêu cầu: phạm vi 30 tầng, tác nhân, biểu phí, chức năng V1+V2, NFR, Use Case, RTM |
+| [docs/02-SDD.md](docs/02-SDD.md) | Thiết kế: kiến trúc 3 lớp, triển khai Docker, ERD 13 bảng, Class / Sequence / Activity, REST API, Frontend |
+| [docs/03-Test-Plan-and-Report.md](docs/03-Test-Plan-and-Report.md) | Kế hoạch kiểm thử, 37/37 JUnit PASS, Smoke Test Docker Desktop, ma trận phủ yêu cầu |
+| [docs/04-Team-Workflow-and-Demo.md](docs/04-Team-Workflow-and-Demo.md) | Quy trình Git/PR/CI, bảo mật `.env`, kịch bản demo 10 phút |
+| [.github/workflows/ci.yml](.github/workflows/ci.yml) | GitHub Actions: `mvn -B test` (JDK 17) và kiểm tra `docker-compose.yml` / Nginx |
