@@ -1,0 +1,62 @@
+# BlueMoon — CI cho nhánh main và feat/** (IT4082)
+# Không ghi đè thư mục .github/modernize/ hiện có.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  backend-test:
+    name: backend-test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run Maven tests
+        run: mvn -B test
+
+      - name: Upload Surefire reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: Backend/target/surefire-reports/*.xml
+          if-no-files-found: warn
+
+  docker-validate:
+    name: docker-validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate docker-compose.yml
+        run: docker compose --env-file .env.example config --quiet
+
+      - name: Check Dockerfiles and Nginx syntax
+        run: |
+          set -euo pipefail
+          test -f Backend/Dockerfile
+          test -f FrontEnd/Dockerfile
+          test -f FrontEnd/nginx.conf
+          docker run --rm \
+            -v "${PWD}/FrontEnd/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:1.27-alpine nginx -t
