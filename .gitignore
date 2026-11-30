@@ -1,58 +1,46 @@
-# Maven / Java
-HELP.md
-target/
-!.mvn/wrapper/maven-wrapper.jar
-
-# Database trên máy
-data/
-
-# Frontend
-node_modules/
-yarn.lock
-FrontEnd/build/
-FrontEnd/coverage/
-FrontEnd/.env
-FrontEnd/.env.local
-FrontEnd/.env.development.local
-FrontEnd/.env.test.local
-FrontEnd/.env.production.local
-FrontEnd/.pnp
-FrontEnd/.pnp.js
-FrontEnd/.vercel
-
-# Cấu hình máy local, không commit bí mật
+# Bí mật / secrets
+.env
+.env.*
+!.env.example
 application-local.properties
 application-*.local.properties
 
-# Script chạy riêng trên máy này
+# Java / Maven
+target/
+HELP.md
+!.mvn/wrapper/maven-wrapper.jar
+
+# Node (không còn dùng, phòng khi có) / node (no longer used)
+node_modules/
+
+# Dữ liệu cục bộ / local data
+data/
+
+# Script chạy riêng trên máy / local helper scripts
 start-project.bat
 stop-project.bat
 
 # IDE
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-.idea
-*.iws
+.idea/
 *.iml
+*.iws
 *.ipr
 .vscode/
+.classpath
+.project
+.settings/
+.factorypath
+.springBeans
+.sts4-cache/
+.apt_generated/
 /nbproject/private/
 /nbbuild/
 /dist/
 /nbdist/
-/.nb-gradle/
 
-# Hệ điều hành và log
+# Hệ điều hành & log / OS & logs
 .DS_Store
 Thumbs.db
 Desktop.ini
 *.log
 hs_err_pid*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*

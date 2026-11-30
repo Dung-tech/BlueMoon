@@ -1,95 +1,140 @@
-# Template mẫu project nhập môn công nghệ phần mềm
+# 🌙 BlueMoon — Hệ thống quản lý chung cư
 
-## Công nghệ đang sử dụng
-- Backend:
-    - Java 17
-    - Maven 3.9.11 (các bạn có thể tải bản mới nhất)
-- Frontend:
-    - Nodejs 16
-    - npm 8
-- Database:
-    - MySQL (chạy trên docker)
+Phần mềm quản lý thu phí và cư dân cho **chung cư BlueMoon** (ngã tư Văn Phú, 30 tầng) — bài tập lớn môn **Kỹ thuật phần mềm (IT4082 / IT3180)**.
 
-## Cách cài đặt hệ thống
-**Lưu ý:** Đây là cài đặt cho hệ thống hiện tại. Nếu các bạn sử dụng công nghệ khác, phiên bản khác hoặc ngôn ngữ khác, thì cách cài đặt có thể khác đi nhiều.
-1. Cài đặt **docker** và **docker compose**. Sau đó mở terminal hoặc cmd trong thư mục "mysql", tạo thư mục "data" trong thư mục "mysql", chạy câu lệnh:
-<pre> docker compose up -d </pre>
+| Thành phần | Công nghệ |
+|---|---|
+| Backend | Java 17 · Spring Boot 3.5 · Spring Security + JWT · Spring Data JPA · Flyway · springdoc-openapi · Apache POI |
+| Cơ sở dữ liệu | MySQL 8 (utf8mb4, 13 bảng, thời điểm lưu UTC) |
+| Frontend | HTML5 · CSS3 · JavaScript ES6 thuần (không React/Node), phục vụ bởi Nginx |
+| Triển khai / kiểm thử | Docker Desktop · Docker Compose · JUnit 5 + MockMvc (H2) |
 
-Kiểm tra bằng lệnh "docker ps" xem mysql container đã chạy thành công hay chưa. Sau đó truy cập vào database để thêm database "shop". Có thể sử dụng "MySQL Workbench" (với username: root, password: 1) hoặc truy cập bằng câu lệnh:
-<pre>
-docker exec -it mysql bash
-mysql -u root -p 1
-create database bluemoon_db;
-</pre>
-2. Cài đặt java 17 và maven. Các link tham khảo: https://www.youtube.com/watch?v=mg9jJr2_2Oo và https://www.youtube.com/watch?v=YTvlb6eny_0
+---
 
-Trước khi chạy backend, các bạn cần điền các thông tin sau và file "Backend\src\main\resources\application.properties" để hỗ trợ việc xác thực tài khoản bằng otp:
+## 1. Kiến trúc
 
-<pre>
-spring.mail.username = email
-spring.mail.password = password  
-</pre>
+```
+Trình duyệt ──► frontend (Nginx :3000) ──/api/*──► backend (Spring Boot :8080) ──JDBC──► mysql (MySQL 8 :3307)
+                 HTML/CSS/JS tĩnh                    JWT + RBAC, Flyway, Swagger          volume bluemoon-mysql-data
+```
 
-"email" và "password" chính là tài khoản mail mà các bạn muốn dùng cho hệ thống của mình. Email này sẽ phục vụ việc gửi mail otp đến các mail của tài khoản người dùng. Lưu ý với gmail thì phải dùng "app password" thay vì "password", các bạn vào link sau để lấy "app password": https://myaccount.google.com/u/3/apppasswords
+```
+BlueMoon/
+├── docker-compose.yml        # 3 service: mysql, backend, frontend
+├── .env.example              # mẫu biến môi trường (copy thành .env, KHÔNG commit .env)
+├── Backend/                  # Spring Boot (Maven)
+│   ├── Dockerfile            # multi-stage: Maven build -> Temurin 17 JRE
+│   └── src/main/java/com/bluemoon/
+│       ├── config/           # SecurityConfig, OpenApiConfig, DataSeeder (dữ liệu mẫu)
+│       ├── security/         # JwtService, JwtAuthFilter, AppUser
+│       ├── domain/           # 13 entity JPA
+│       ├── repository/       # Spring Data JPA
+│       ├── service/          # nghiệp vụ: Billing, People, Apartment, Stats, ExcelExport...
+│       ├── web/              # REST controller: auth, admin, resident
+│       └── dto/ exception/
+│   └── src/main/resources/db/migration/V1__init.sql   # lược đồ 13 bảng (Flyway)
+└── FrontEnd/                 # HTML/CSS/JS thuần + nginx.conf
+    ├── login.html admin.html resident.html index.html
+    ├── css/style.css
+    └── js/ api.js auth.js ui.js login.js admin.js resident.js
+```
 
-Sau đó chạy các câu lệnh sau để khởi chạy backend:
+### Lược đồ CSDL (13 bảng)
 
-<pre>
-mvn clean install
-mvn spring-boot:run
-</pre>
+| # | Bảng | Vai trò |
+|---|---|---|
+| 1 | `can_ho` | Căn hộ — tầng 1 ki-ốt, tầng 2–5 dịch vụ/kỹ thuật, tầng 6–29 căn hộ, tầng 30 penthouse |
+| 2 | `cu_dan` | Cư dân (CCCD duy nhất) |
+| 3 | `cu_tru` | Hộ / quan hệ với chủ hộ / thường trú – **tạm trú – tạm vắng** (mỗi căn tối đa 1 chủ hộ hiệu lực) |
+| 4 | `dang_ky_xe` | Đăng ký xe máy / ô tô (V2, biển số đang hiệu lực là duy nhất) |
+| 5 | `tai_khoan` | Tài khoản `ADMIN` / `RESIDENT` (mật khẩu BCrypt) |
+| 6 | `thong_bao` | Thông báo toàn chung cư hoặc theo căn |
+| 7 | `phan_anh` | Phản ánh / yêu cầu dịch vụ của cư dân |
+| 8 | `dot_thu` | Đợt thu hàng tháng / đợt đóng góp |
+| 9 | `khoan_thu` | Danh mục khoản thu (phí dịch vụ, quản lý, gửi xe, điện, nước, internet, đóng góp) |
+| 10 | `hoa_don` | Hóa đơn theo căn + đợt (`CHUA_NOP` / `NOP_MOT_PHAN` / `DA_NOP`) |
+| 11 | `chi_tiet_hoa_don` | Dòng hóa đơn (đơn giá được copy để hóa đơn cũ không đổi) |
+| 12 | `thanh_toan` | Các lần thanh toán (mã giao dịch duy nhất) |
+| 13 | `chi_so_tien_ich` | Chỉ số điện / nước / internet theo đợt (V2, căn cứ đối soát) |
 
-Hoặc các bạn có thể không cần cài đặt mvn, khi đó sử dụng file mvnw đang có sẵn:
+Hibernate chạy `ddl-auto=validate`: lược đồ chỉ do Flyway tạo. Dữ liệu mẫu do `DataSeeder` nạp khi CSDL trống (mật khẩu băm bằng `PasswordEncoder`).
 
-<pre>
-./mvnw clean install
-./mvnw spring-boot:run
-</pre>
+Biểu phí mẫu theo đề: phí dịch vụ 5.000 đ/m², phí quản lý 7.000 đ/m², **xe máy 70.000 đ/tháng**, **ô tô 1.200.000 đ/tháng**, điện 3.500 đ/kWh, nước 15.000 đ/m³, internet 200.000 đ/tháng, Quỹ vì người nghèo (tự nguyện).
 
-Sau khi khởi chạy backend, với sự hỗ trợ của Spring Data JPA  và Hibernate, backend sẽ tự khởi tạo các bảng trong cơ sở dữ liệu.
+---
 
-3. Cài đặt nodejs và npm. Nên sử dụng nvm-windows để dễ kiểm soát môi trường, ví dụ hướng dẫn cài đặt nvm-windows: https://www.youtube.com/watch?v=E6k6R4PnLV0
+## 2. Chạy nhanh bằng Docker Desktop
 
-Cài đặt nodejs 18:
+Yêu cầu: Docker Desktop đang chạy.
 
-<pre>
-nvm install 18
-nvm use 18
-</pre>
+```powershell
+cd BlueMoon
+copy .env.example .env        # rồi sửa mật khẩu & JWT_SECRET trong .env
+docker compose up --build -d
+docker compose ps             # đợi cả 3 container "healthy"/"running"
+```
 
-Kiểm tra cài đặt:
+| Địa chỉ | Mô tả |
+|---|---|
+| http://localhost:3000 | Giao diện web (đăng nhập) |
+| http://localhost:8080/swagger-ui.html | Swagger UI (cũng có qua http://localhost:3000/swagger-ui.html) |
+| http://localhost:8080/actuator/health · `/api/health` | Kiểm tra sức khỏe |
+| `localhost:3307` | MySQL (user/mật khẩu trong `.env`) |
 
-<pre>
-node -v   
-npm -v    
-</pre>
+### Tài khoản demo
 
-Sau đó khởi chạy frontend:
+| Vai trò | Tên đăng nhập | Mật khẩu | Ghi chú |
+|---|---|---|---|
+| Ban quản trị | `admin` | `Admin@123` | toàn quyền `/api/admin/**` |
+| Cư dân | `cu_dan1` | `Cudan@123` | Nguyễn Văn An, chủ hộ căn **1205** (có hóa đơn, xe, thông báo) |
+| Cư dân | `cu_dan2` | `Cudan@123` | chủ hộ một căn khác |
 
-<pre>
-npm install
-npm start
-</pre>
+> Hãy đổi mật khẩu demo trước khi dùng thật. Dừng: `docker compose down` · Xóa cả dữ liệu: `docker compose down -v`.
 
-Sau đó truy cập http://localhost:3000 . Các bạn có thể bắt đầu trải nghiệm trang web từ bây giờ.
+---
 
-## Liên hệ
-Cảm ơn các bạn đã đọc 😄🌞😊🙏. 
+## 3. Chức năng
 
-Project mẫu còn nhiều hạn chế, mong các bạn cố gắng cải thiện để có được dự án tốt nhất, đạt được điểm cao. 
+**Ban quản trị (`/api/admin/**`, trang `admin.html`)**
+- Tổng quan: số liệu thật (căn hộ, cư dân, tạm trú/tạm vắng, xe, phải thu/đã thu/còn nợ, theo đợt, theo khoản).
+- Căn hộ: CRUD, lọc theo tầng/loại/trạng thái, kiểm tra loại căn khớp cấu trúc 30 tầng.
+- Cư dân & Cư trú: CRUD cư dân, đăng ký/kết thúc cư trú, tạm trú/tạm vắng, cấp tài khoản cư dân.
+- Khoản thu & Đợt thu: CRUD danh mục và đợt thu.
+- Hóa đơn & Thanh toán: **lập hóa đơn hàng loạt** theo đợt, xem chi tiết, **ghi nhận thanh toán** (tự cập nhật trạng thái), **xuất Excel .xlsx**.
+- Phương tiện & Chỉ số tiện ích: đăng ký/hủy xe, nhập chỉ số điện/nước/internet.
+- Thông báo & Phản ánh: gửi thông báo, xử lý phản ánh.
 
-Nếu gặp vấn đề khi khởi chạy hệ thống, các bạn liên hệ qua email: tung.nguyenson@hust.edu.vn hoặc tungns@soict.hust.edu.vn
+**Cư dân (`/api/resident/**`, trang `resident.html`)**: thông tin căn hộ & nhân khẩu, hóa đơn & lịch sử thanh toán, phương tiện, thông báo, gửi/xem phản ánh. Mọi tài khoản đều có **đổi mật khẩu**.
 
+API chính: `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/change-password`, `GET /api/admin/stats/overview`, `POST /api/admin/invoices/generate`, `POST /api/admin/payments`, `GET /api/admin/export/invoices`, `GET /api/admin/export/payments`… (xem đầy đủ trên Swagger).
 
-## Lời cảm ơn
-Xin được gửi lời cảm ơn trân trọng nhất tới các bạn sinh viên xuất sắc sau đây đã góp phần giúp cải thiện phần bài tập môn học rất nhiều:
+Lỗi trả về JSON thống nhất (`401` chưa đăng nhập, `403` sai quyền, `400` dữ liệu sai, `409` trùng dữ liệu).
 
-Nguyễn Bá Nhật Hoàng 20230030
+---
 
-Nguyễn Tấn Dũng 20230021
+## 4. Kiểm thử
 
-Sái Văn Hiếu 20230027
+```powershell
+# Có Maven/JDK 17:
+cd Backend
+mvn test                      # hoặc .\mvnw.cmd test
 
-Trần Quốc Thái 20230065
+# Chỉ cần Docker:
+docker run --rm -v "${PWD}\Backend:/app" -w /app maven:3.9-eclipse-temurin-17 mvn -B test
+```
 
+37 test JUnit 5: trạng thái hóa đơn, quy tắc 30 tầng (bảng quyết định), JWT, phân quyền 401/403, API admin/cư dân, lập hóa đơn, thanh toán một phần/đủ/vượt, mã giao dịch trùng, chỉ số tiện ích, đổi mật khẩu, chủ hộ duy nhất, CCCD trùng, xuất Excel. Test dùng H2 (chế độ MySQL), không cần MySQL.
 
+---
+
+## 5. Chạy không dùng Docker (phát triển)
+
+1. Có MySQL 8 tại `localhost:3307` với database `bluemoon_db`.
+2. Đặt biến môi trường `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET` rồi `cd Backend && mvn spring-boot:run`.
+3. Frontend cần proxy `/api` tới backend (dùng `docker compose up frontend` hoặc Nginx tương đương).
+
+## 6. Bảo mật
+
+- Không commit bí mật: `application.properties` chỉ đọc biến môi trường; `.env` nằm trong `.gitignore`.
+- **Các mật khẩu DB / mail / JWT secret từng bị commit ở lịch sử Git cũ cần được đổi (xoay vòng).**
+- JWT ký HMAC-SHA (HS256/HS384/HS512 tự chọn theo độ dài secret, tối thiểu 32 byte), BCrypt cho mật khẩu, phân quyền theo URL `/api/admin/**` (ADMIN) và `/api/resident/**` (RESIDENT/ADMIN).
