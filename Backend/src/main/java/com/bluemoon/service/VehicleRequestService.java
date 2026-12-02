@@ -55,11 +55,13 @@ public class VehicleRequestService {
     private final CuDanRepository cuDanRepo;
     private final VehicleService vehicles;
     private final AuditService audit;
+    private final ThongBaoRepository thongBaoRepo;
     private final long maxFileBytes;
 
     public VehicleRequestService(YeuCauXeRepository repo, YeuCauXeTepRepository tepRepo, DangKyXeRepository xeRepo,
                                  CuTruRepository cuTruRepo, TaiKhoanRepository taiKhoanRepo, CanHoRepository canHoRepo,
                                  CuDanRepository cuDanRepo, VehicleService vehicles, AuditService audit,
+                                 ThongBaoRepository thongBaoRepo,
                                  @Value("${app.vehicle-request.max-file-bytes:2097152}") long maxFileBytes) {
         this.repo = repo;
         this.tepRepo = tepRepo;
@@ -70,6 +72,7 @@ public class VehicleRequestService {
         this.cuDanRepo = cuDanRepo;
         this.vehicles = vehicles;
         this.audit = audit;
+        this.thongBaoRepo = thongBaoRepo;
         this.maxFileBytes = maxFileBytes;
     }
 
@@ -204,6 +207,8 @@ public class VehicleRequestService {
         y.setTrangThai(YeuCauXe.TrangThai.DA_DUYET);
         stamp(y, actor);
         audit.record("DUYET_YEU_CAU_XE", "YEU_CAU_XE", y.getId(), y.getCanHo(), "Duyệt " + what, actor.id());
+        notifyResident(y, actor, "Yêu cầu xe đã được duyệt: " + describe(y),
+                "Ban quản trị đã duyệt yêu cầu " + describe(y) + " (gửi lúc " + sentAt(y) + "). Thay đổi có hiệu lực từ hôm nay: " + what + ".");
         return YeuCauXeRes.of(y);
     }
 
@@ -220,10 +225,42 @@ public class VehicleRequestService {
         stamp(y, actor);
         audit.record("TU_CHOI_YEU_CAU_XE", "YEU_CAU_XE", y.getId(), y.getCanHo(),
                 "Từ chối " + y.getLoaiYeuCau() + " xe " + y.getBienSo() + ": " + reason, actor.id());
+        notifyResident(y, actor, "Yêu cầu xe bị từ chối: " + describe(y),
+                "Ban quản trị đã từ chối yêu cầu " + describe(y) + " (gửi lúc " + sentAt(y) + "). Lý do: " + y.getLyDoTuChoi()
+                        + ". Bạn có thể gửi lại yêu cầu mới sau khi chỉnh sửa.");
         return YeuCauXeRes.of(y);
     }
 
     // ---------------- nội bộ / internals ----------------
+
+    /** "đăng ký mới xe 29A-777.77" / "gia hạn xe …" / "hủy đăng ký xe …" */
+    private static String describe(YeuCauXe y) {
+        String verb = switch (y.getLoaiYeuCau()) {
+            case DANG_KY_MOI -> "đăng ký mới";
+            case GIA_HAN -> "gia hạn";
+            case HUY -> "hủy đăng ký";
+        };
+        return verb + " xe " + y.getBienSo();
+    }
+
+    private static String sentAt(YeuCauXe y) {
+        return y.getCreatedAt() == null ? "—" : java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+                .format(y.getCreatedAt().atOffset(ZoneOffset.UTC).atZoneSameInstant(java.time.ZoneId.of("Asia/Bangkok")));
+    }
+
+    /**
+     * Thông báo riêng cho căn hộ (hiện trong "Thông báo" của cư dân). Loại CHUNG vì ràng buộc ck_thong_bao_loai của V1.
+     * In-app notice addressed to the apartment; CHUNG because of the V1 CHECK constraint.
+     */
+    private void notifyResident(YeuCauXe y, AppUser actor, String title, String body) {
+        ThongBao t = new ThongBao();
+        t.setTieuDe(title.length() > 200 ? title.substring(0, 200) : title);
+        t.setNoiDung(body.length() > 4000 ? body.substring(0, 4000) : body);
+        t.setLoai(ThongBao.Loai.CHUNG);
+        t.setCanHo(y.getCanHo());
+        if (actor != null && actor.id() != null) t.setNguoiTao(taiKhoanRepo.getReferenceById(actor.id()));
+        thongBaoRepo.save(t);
+    }
 
     private YeuCauXe get(Long id) {
         return repo.findDetail(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy yêu cầu #" + id));

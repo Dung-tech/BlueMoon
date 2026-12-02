@@ -19,7 +19,7 @@ Tài liệu này là bộ hồ sơ **Kỹ thuật phần mềm (IT4082 / IT3180)
 |---:|---|---|---|
 | 1 | **SRS** — Software Requirements Specification (IEEE 830) | Phạm vi, tác nhân, biểu phí, yêu cầu chức năng V1+V2, NFR, Use Case (Mermaid), đặc tả Use Case, ma trận truy vết (RTM) | [01-SRS.md](01-SRS.md) |
 | 2 | **SDD** — Software Design Document | Kiến trúc 3 lớp, sơ đồ triển khai Docker, ERD 13 bảng, Class Diagram, 3 Sequence Diagram, Activity thu phí tháng, bảng REST API, cấu trúc Frontend | [02-SDD.md](02-SDD.md) |
-| 3 | **Test Plan & Test Report** | Kế hoạch kiểm thử, 88 test JUnit 5 (11 lớp, 88/88 PASS), Smoke Test Docker Desktop HH315, ma trận phủ yêu cầu | [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md) |
+| 3 | **Test Plan & Test Report** | Kế hoạch kiểm thử, 90 test JUnit 5 (12 lớp, 90/90 PASS), Smoke Test Docker Desktop HH315, ma trận phủ yêu cầu | [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md) |
 | 4 | **Quy trình nhóm & kịch bản Demo** | Branching, PR, cổng CI, quy ước commit, bảo mật `.env`, xoay secret cũ trên `main`, kịch bản demo 10 phút | [04-Team-Workflow-and-Demo.md](04-Team-Workflow-and-Demo.md) |
 | 5 | **CI** — GitHub Actions | Job `backend-test` (`mvn -B test`, JDK 25 Temurin) và job `docker-validate` (`docker compose --env-file .env.example config`) | [../.github/workflows/ci.yml](../.github/workflows/ci.yml) |
 
@@ -66,7 +66,7 @@ Dùng danh sách này trước buổi bảo vệ (tuần 14–17 theo đề cư�
 
 - [ ] SRS có Use Case + đặc tả + RTM, khớp chức năng V1 và V2 đang chạy.
 - [ ] SDD có kiến trúc, triển khai Docker, ERD 13 bảng, Class, Sequence (đăng nhập, lập hóa đơn, thanh toán), Activity thu phí tháng, bảng API.
-- [ ] Test Plan & Report kèm minh chứng 88/88 JUnit PASS và bảng Smoke Test.
+- [ ] Test Plan & Report kèm minh chứng 90/90 JUnit PASS và bảng Smoke Test.
 - [ ] Kịch bản demo 10 phút đã diễn thử ít nhất một lần (đúng URL và tài khoản trong tài liệu).
 
 ### Quy trình & bảo mật

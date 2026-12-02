@@ -46,7 +46,7 @@ Sản phẩm gồm hai cổng:
 | Hóa đơn (`hoa_don`) | Một hóa đơn / một căn / một đợt; trạng thái `CHUA_NOP`, `NOP_MOT_PHAN`, `DA_NOP` |
 | Cư trú (`cu_tru`) | Gắn cư dân với căn trong một khoảng thời gian; có quan hệ với chủ hộ; loại `THUONG_TRU`, `TAM_TRU`, `TAM_VANG` |
 | JWT | JSON Web Token, ký HMAC-SHA, gửi qua header `Authorization: Bearer …` |
-| Flyway | Công cụ dịch chuyển lược đồ; bản `V1__init.sql` là nguồn sự thật của 13 bảng |
+| Flyway | Công cụ dịch chuyển lược đồ; `V1__init.sql` tạo 13 bảng, `V2`–`V7` chỉ thêm (tài khoản theo căn hộ, nội quy, quỹ tự nguyện, chuyển đi + nhật ký, yêu cầu xe, phản ánh có cấu trúc) |
 | V1 / V2 | V1: nghiệp vụ cốt lõi theo đề; V2: phí gửi xe và thu hộ điện/nước/internet |
 
 ### 1.4 Tài liệu tham chiếu
@@ -163,12 +163,12 @@ Mã yêu cầu dùng trong ma trận truy vết. “Đã cài” nghĩa là có 
 | **NFR-01** | Bảo mật — xác thực | API nghiệp vụ yêu cầu JWT; login, health, actuator health/info, Swagger được phép ẩn danh. Token ký HMAC-SHA (HS256/HS384/HS512 theo độ dài secret, **tối thiểu 32 byte**). Thời hạn mặc định `JWT_EXPIRATION_MS=86400000` (24 giờ). | `SecurityConfig`, `JwtService`, `JwtServiceTest` |
 | **NFR-02** | Bảo mật — phân quyền (RBAC) | `/api/admin/**` chỉ `ADMIN`; `/api/resident/**` cho `RESIDENT` hoặc `ADMIN`. Sai quyền → 403 JSON; chưa đăng nhập / token giả → 401 JSON. | `SecurityConfig`, `SecurityApiTest`, Smoke Test HH315 |
 | **NFR-03** | Bảo mật — dữ liệu nhạy cảm | Mật khẩu chỉ lưu BCrypt. Bí mật đọc từ biến môi trường / `.env`; `.env` nằm trong `.gitignore`. **Các mật khẩu DB, mail và JWT secret từng bị commit trên lịch sử nhánh `main` phải được đổi.** | `application.properties`, `.gitignore`, README mục 6 |
-| **NFR-04** | Toàn vẹn lược đồ | Lược đồ chỉ do Flyway (`V1__init.sql`) tạo. Runtime dùng `spring.jpa.hibernate.ddl-auto=validate` (không để Hibernate tự sửa bảng). | `application.properties`, `docker-compose.yml` |
+| **NFR-04** | Toàn vẹn lược đồ | Lược đồ chỉ do Flyway tạo (`V1__init.sql` + các bản thêm `V2`–`V7`, không bao giờ sửa file đã áp). Runtime dùng `spring.jpa.hibernate.ddl-auto=validate` (không để Hibernate tự sửa bảng). | `application.properties`, `docker-compose.yml` |
 | **NFR-05** | Triển khai | Ba service Docker Compose: `mysql` (`bluemoon-mysql`, cổng host 3307), `backend` (`bluemoon-backend`, 8080), `frontend` (`bluemoon-frontend`, 3000). Health check từng service; backend chờ MySQL `healthy`; frontend chờ backend `healthy`. `restart: unless-stopped`. | `docker-compose.yml`, Dockerfiles, Smoke Test |
 | **NFR-06** | Sao lưu và phục hồi (vận hành) | Dữ liệu MySQL nằm trên volume Docker `bluemoon-mysql-data`. `docker compose down` **giữ** volume; `docker compose down -v` **xóa** toàn bộ dữ liệu. Sao lưu do nhóm vận hành thực hiện bằng `mysqldump` / backup volume (ứng dụng **không** có màn hình sao lưu riêng). | `docker-compose.yml`, README |
 | **NFR-07** | Hiệu năng và sẵn sàng | Chỉ mục đã tạo trên tầng, tên cư dân, cư trú hiệu lực, xe theo căn, trạng thái hóa đơn/phản ánh, thời điểm thanh toán, thông báo. Nginx gzip cho CSS/JS/JSON. JVM `-XX:MaxRAMPercentage=75`. Thời điểm xử lý UTC. Hệ thống hướng tới phục vụ liên tục (container tự khởi động lại). Không cam kết SLA số mili giây vì chưa đo tải chính thức. | `V1__init.sql`, Dockerfiles, `nginx.conf` |
 | **NFR-08** | Giao diện lỗi thống nhất | Lỗi trả JSON (`status`, `error`, `message`, `path`, …). Mã thường gặp: 400 dữ liệu sai, 401 chưa đăng nhập/sai mật khẩu, 403 sai quyền, 404 không tìm thấy, 409 trùng hoặc xung đột. | `GlobalExceptionHandler`, `ApiException` |
-| **NFR-09** | Kiểm thử tự động và CI | 88 test JUnit 5 chạy trên H2 (chế độ MySQL) không cần MySQL thật. CI chạy `mvn -B test` khi push `main`/`feat/**` và khi mở PR vào `main`. | xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md), `.github/workflows/ci.yml` |
+| **NFR-09** | Kiểm thử tự động và CI | 90 test JUnit 5 chạy trên H2 (chế độ MySQL) không cần MySQL thật. CI chạy `mvn -B test` khi push `main`/`feat/**` và khi mở PR vào `main`. | xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md), `.github/workflows/ci.yml` |
 | **NFR-10** | CORS và proxy | Backend cho phép origin `http://localhost:3000`, `http://127.0.0.1:3000`. Trình duyệt gọi API cùng origin qua Nginx (`/api/` → `backend:8080`). | `SecurityConfig`, `FrontEnd/nginx.conf` |
 
 ---
@@ -357,7 +357,7 @@ Số liệu đo được trên Docker Desktop HH315 lúc 19:31 (Asia/Bangkok) ng
 | FR-OPS-01, FR-OPS-02 | — | HealthController, OpenApiConfig | `healthIsPublic`, `swaggerDocsArePublic`; Smoke Test health 200 UP |
 | NFR-01, NFR-02 | UC01 | Sequence 1, SecurityConfig | `adminEndpointWithoutTokenReturns401Json`, `invalidTokenReturns401`, `residentIsForbiddenFromAdminButSeesOwnData`; `JwtServiceTest` (4) |
 | NFR-04, NFR-05 | — | SDD triển khai Docker | Job CI `docker-validate`; Smoke Test 3 container `healthy` |
-| NFR-09 | — | CI `backend-test` | 88/88 PASS (Surefire) |
+| NFR-09 | — | CI `backend-test` | 90/90 PASS (Surefire) |
 
 ---
 
@@ -406,9 +406,10 @@ Nguyên tắc: **không xóa chứng từ**. Khi một hộ chuyển đi, hệ t
 |---|---|---|---|
 | **FR-V5-01** | Cư dân gửi yêu cầu **đăng ký mới / gia hạn / hủy** xe của căn mình (`yeu_cau_xe`: `DANG_KY_MOI`/`GIA_HAN`/`HUY`; trạng thái `CHO_DUYET`/`DA_DUYET`/`TU_CHOI`/`DA_HUY`). Yêu cầu chờ duyệt **không** làm đổi đăng ký xe và **không** tính phí. Mỗi căn tối đa 10 yêu cầu chờ; mỗi xe/biển số chỉ một yêu cầu chờ | RESIDENT | `GET/POST /api/resident/vehicle-requests`, `POST …/{id}/cancel` (rút lại) |
 | **FR-V5-02** | **Gia hạn bắt buộc đính kèm biểu mẫu** (PDF/PNG/JPG, ≤ 2 MB, kiểm tra cả đuôi tệp lẫn chữ ký nhị phân — đổi đuôi `.exe` thành `.pdf` bị từ chối); đăng ký mới có thể đính kèm tùy chọn. Tệp lưu `yeu_cau_xe_tep` (LONGBLOB); chỉ chủ căn và ADMIN tải được | RESIDENT, ADMIN | `…/{id}/file` |
-| **FR-V5-03** | BQL duyệt hoặc từ chối: **từ chối bắt buộc lý do** (≥ 5 ký tự, cư dân thấy lý do); duyệt đăng ký mới → tạo `dang_ky_xe`; duyệt hủy → kết thúc xe; duyệt gia hạn → ghi `dang_ky_xe.het_han` (+1 năm, **chỉ thông tin**, tính phí không dựa vào ngày hết hạn). Xử lý lần hai → 409. Ghi nhật ký kiểm toán | ADMIN | `GET /api/admin/vehicle-requests`, `POST …/{id}/approve`, `POST …/{id}/reject` `{lyDo}` |
+| **FR-V5-03** | BQL duyệt hoặc từ chối: **từ chối bắt buộc lý do** (≥ 5 ký tự, cư dân thấy lý do); duyệt đăng ký mới → tạo `dang_ky_xe`; duyệt hủy → kết thúc xe; duyệt gia hạn → ghi `dang_ky_xe.het_han` (+1 năm, **chỉ thông tin**, tính phí không dựa vào ngày hết hạn). Xử lý lần hai → 409. Ghi nhật ký kiểm toán. Mỗi quyết định **tự tạo thông báo trong ứng dụng cho căn hộ gửi yêu cầu** (xem FR-V5-06) | ADMIN | `GET /api/admin/vehicle-requests`, `POST …/{id}/approve`, `POST …/{id}/reject` `{lyDo}` |
 | **FR-V5-04** | BQL vẫn thêm / sửa / hủy xe **trực tiếp** (không cần yêu cầu) khi cư dân nhờ; phí gửi xe chỉ tính trên xe đang hiệu lực (`den_ngay IS NULL`), tức xe đã được duyệt hoặc do BQL nhập | ADMIN | `POST/PUT/DELETE /api/admin/vehicles…` (không đổi) |
-| **FR-V5-05** | Giao diện: Admin → “Phương tiện & Tiện ích” → tab **Yêu cầu xe** (thanh trạng thái có số đếm, lọc loại, tìm kiếm, nhóm theo tầng, thẻ + “Hiện thêm”); huy hiệu số yêu cầu chờ duyệt trên thẻ căn và trong ngăn chi tiết (duyệt/từ chối ngay tại đó). Cư dân → “Phương tiện”: thẻ xe, Gia hạn (tải tệp), Hủy đăng ký, “Yêu cầu của tôi” | ADMIN, RESIDENT | `FrontEnd/js/vehicle-requests.js`, `resident.js` |
+| **FR-V5-05** | Giao diện: Admin → “Phương tiện & Tiện ích” → tab **Yêu cầu xe** (thanh trạng thái có số đếm, lọc loại, tìm kiếm, nhóm theo tầng, thẻ + “Hiện thêm”); các bảng/danh sách dài (căn hộ, hóa đơn, thông báo…) phân trang phía trình duyệt “Hiển thị n / tổng · Hiện thêm · Hiện tất cả”; ngăn chi tiết căn hộ ghi lại `#people?canHoId=<id>` lên URL (tải lại trang hoặc chia sẻ liên kết vẫn mở đúng căn); huy hiệu số yêu cầu chờ duyệt trên thẻ căn và trong ngăn chi tiết (duyệt/từ chối ngay tại đó). Cư dân → “Phương tiện”: thẻ xe, Gia hạn (tải tệp), Hủy đăng ký, “Yêu cầu của tôi” | ADMIN, RESIDENT | `FrontEnd/js/vehicle-requests.js`, `resident.js` |
+| **FR-V5-06** | Khi BQL **duyệt** hoặc **từ chối** một yêu cầu xe, hệ thống tự tạo một thông báo riêng cho căn hộ đó (`thong_bao` loại `CHUNG`, `can_ho_id` = căn gửi yêu cầu): nêu loại yêu cầu, biển số, giờ gửi, hiệu lực (duyệt) hoặc **lý do từ chối** và gợi ý gửi lại (từ chối). Cư dân thấy trong “Thông báo”; căn khác không thấy; BQL thấy trong danh sách thông báo. Không phát sinh thông báo khi mới chỉ gửi yêu cầu. Chuyển đi (tự động từ chối các yêu cầu còn chờ) không tạo thông báo vì tài khoản của căn hộ bị gỡ cùng lúc, không còn ai để báo | ADMIN → RESIDENT | `GET /api/resident/notifications`; `VehicleRequestNotificationTest` |
 
 ### Kiểm tra hợp lệ phản ánh
 

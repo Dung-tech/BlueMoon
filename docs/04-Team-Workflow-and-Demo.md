@@ -117,7 +117,7 @@ docker compose up -d
 | **6:30–7:15** | Bấm xuất **Excel** hóa đơn và thanh toán (tải `hoa-don.xlsx`, `thanh-toan.xlsx`), mở nhanh file trên máy. | File OOXML thật, không phải nút chết. |
 | **7:15–8:15** | Đăng xuất, đăng nhập `1205` / `Cudan@123`. Bốn màn: căn 1205, hóa đơn của đúng căn, 3 xe, thông báo + gửi phản ánh. | Cổng cư dân đủ dùng. |
 | **8:15–9:15** | Mở Swagger, Authorize bằng JWT admin (hoặc chỉ gọi không token): `GET /api/admin/apartments` không token → 401; với token cư dân `1205` → **403**; `/api/resident/invoices` → 200. | RBAC rõ, đúng NFR. |
-| **9:15–10:00** | Chốt: 13 bảng Flyway `validate`, 46/46 JUnit, CI GitHub Actions, hồ sơ SRS/SDD/Test trong `docs/`. Trả lời câu hỏi. Nếu còn 30 giây: chỉ ERD hoặc Sequence thanh toán trong SDD (GitHub preview). | Hồ sơ KTPM + code + test là một bộ. |
+| **9:15–10:00** | Chốt: Flyway V1–V7 + `validate`, 90/90 JUnit, CI GitHub Actions, hồ sơ SRS/SDD/Test trong `docs/`. Trả lời câu hỏi. Nếu còn 30 giây: chỉ ERD hoặc Sequence thanh toán trong SDD (GitHub preview). | Hồ sơ KTPM + code + test là một bộ. |
 
 ### 2.3 Việc nên tránh lúc demo
 

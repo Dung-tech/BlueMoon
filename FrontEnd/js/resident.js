@@ -1,7 +1,7 @@
 // resident.js — Cổng cư dân / Resident portal
 import { api, openFile } from './api.js';
 import { requireRole } from './auth.js';
-import { $, esc, money, num, date, dateTime, label, badge, options, table, toast, shell, groupedLines, formModal, infoModal, confirmBox, clearFieldErrors, showFieldErrors } from './ui.js';
+import { $, esc, money, num, date, dateTime, label, badge, options, table, pagedList, toast, shell, groupedLines, formModal, infoModal, confirmBox, clearFieldErrors, showFieldErrors } from './ui.js';
 import { icon } from './icons.js';
 
 const user = requireRole('RESIDENT', 'ADMIN');
@@ -44,12 +44,12 @@ async function invoices(view) {
       <div class="stat"><span>Đã thanh toán</span><strong>${money(pays.reduce((s, p) => s + Number(p.soTien), 0))}</strong><small>${pays.length} giao dịch</small></div>
     </div>
     <p class="hint">Thanh toán tiền mặt tại văn phòng Ban quản trị hoặc chuyển khoản, ghi rõ mã hóa đơn.</p>
-    <div class="list">${list.map((h) => `
+    ${pagedList(list, (h) => `
       <details class="invoice card">
         <summary><div><strong>${esc(h.dotThu)}</strong><br><small><code>${esc(h.maHoaDon)}</code> · Hạn nộp ${date(h.hanNop)}</small></div>
           <span class="spacer"></span><div class="num"><b>${money(h.tongTien)}</b><br><small>Còn nợ ${money(h.conNo)}</small></div>${badge(h.trangThai)}</summary>
         ${groupedLines(h.chiTiet)}
-      </details>`).join('') || '<div class="empty">Chưa có hóa đơn</div>'}</div>
+      </details>`, { empty: 'Chưa có hóa đơn' })}
     <div class="card"><h3>Lịch sử thanh toán</h3>
     ${table([
       { label: 'Thời điểm', render: (r) => dateTime(r.thoiDiem) },
@@ -161,9 +161,9 @@ async function vehicles(view) {
 async function notifications(view) {
   const notes = await api('/api/resident/notifications');
   view.innerHTML = `<p class="hint">${notes.length} thông báo · bấm vào tiêu đề để xem nội dung đầy đủ.</p>
-    <div class="list">${notes.map((t) => `<details class="note acc-note"><summary>${badge(t.loai)}<strong>${esc(t.tieuDe)}</strong>
+    ${pagedList(notes, (t) => `<details class="note acc-note"><summary>${badge(t.loai)}<strong>${esc(t.tieuDe)}</strong>
       <span class="spacer"></span><small>${dateTime(t.createdAt)}</small></summary>
-      <p>${esc(t.noiDung)}</p></details>`).join('') || '<div class="empty">Chưa có thông báo</div>'}</div>`;
+      <p>${esc(t.noiDung)}</p></details>`, { empty: 'Chưa có thông báo' })}`;
 }
 
 async function feedback(view) {
@@ -181,10 +181,10 @@ async function feedback(view) {
         <div class="form-actions full"><button class="btn primary" type="submit">Gửi phản ánh</button></div>
       </form></div>
     <div class="card"><h3>Phản ánh của tôi</h3>
-      <div class="list">${fb.map((p) => `<details class="note acc-note"><summary>${badge(p.trangThai)}<strong>${esc(p.tieuDe)}</strong>
+      ${pagedList(fb, (p) => `<details class="note acc-note"><summary>${badge(p.trangThai)}<strong>${esc(p.tieuDe)}</strong>
         <span class="spacer"></span><small>${dateTime(p.createdAt)}</small></summary>
         <p class="hint">${label(p.danhMuc)} · ${label(p.viTri)}${p.ngayXayRa ? ' · xảy ra ' + date(p.ngayXayRa) : ''}</p><p>${esc(p.noiDung)}</p>
-        ${p.phanHoi ? `<p class="reply">↳ Ban quản trị: ${esc(p.phanHoi)}</p>` : ''}</details>`).join('') || '<div class="empty">Bạn chưa gửi phản ánh nào</div>'}</div>
+        ${p.phanHoi ? `<p class="reply">↳ Ban quản trị: ${esc(p.phanHoi)}</p>` : ''}</details>`, { empty: 'Bạn chưa gửi phản ánh nào' })}
     </div></div>`;
   const f = $('#fbForm');
   const errBox = $('#fbErr');

@@ -813,3 +813,23 @@ Hàm tĩnh thuần (dễ kiểm thử bảng): trả danh sách `FieldIssue(fiel
 ---
 
 *Hết SDD. Kế hoạch và kết quả kiểm thử xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md).*
+
+## Bổ sung phiên bản 2026-12-02 (đợt 3 — hoàn thiện)
+
+**Thông báo tự động khi duyệt/từ chối yêu cầu xe.** `VehicleRequestService.approve()` và `reject()` gọi `notifyResident(...)` trong **cùng giao dịch** với việc đổi trạng thái (không có thông báo mồ côi nếu duyệt thất bại). Thông báo là một dòng `thong_bao` loại `CHUNG` (ràng buộc CHECK của V1 chỉ cho `CHUNG/THU_PHI/KHAN_CAP/SU_KIEN`, nên **không thêm loại mới và không cần migration**), gắn `can_ho_id`; `ThongBaoRepository.findForCanHo` trả các thông báo chung (`can_ho_id` rỗng) và các thông báo của đúng căn. Nội dung gồm loại yêu cầu, biển số, giờ gửi, kết quả, lý do (nếu từ chối).
+
+```mermaid
+sequenceDiagram
+    actor R as Cư dân
+    actor A as Ban quản trị
+    participant S as VehicleRequestService
+    participant DB as MySQL
+    R->>S: POST /api/resident/vehicle-requests
+    A->>S: POST /api/admin/vehicle-requests/{id}/approve | reject {lyDo}
+    S->>DB: cập nhật yeu_cau_xe (+ dang_ky_xe / het_han) + nhat_ky_kiem_toan
+    S->>DB: INSERT thong_bao (CHUNG, can_ho_id)
+    R->>S: GET /api/resident/notifications
+    S-->>R: thông báo chung + thông báo của căn mình
+```
+
+**Giao diện (đợt 3).** `ui.js` có lõi phân trang phía trình duyệt: `table(..., {pageSize: 25})` và `pagedList(items, renderItem, {pageSize: 10})` hiển thị từng đợt với “Hiện thêm” / “Hiện tất cả” (một trình nghe `click` chung cho `[data-more]`), dùng cho bảng căn hộ, hóa đơn, danh sách thông báo và phản ánh. `explorer.js` ghi `#people?canHoId=<id>` bằng `history.replaceState` khi chọn căn và xóa khi đóng ngăn chi tiết. CSS thêm khối “P6”: lưới 2 cột `minmax(0,1fr)` không tràn, thanh phân đoạn cuộn ngang, quy tắc ≤ 560 px (kiểm tra ở 400 px: không có tràn ngang ở 21 màn hình quản trị/cư dân).

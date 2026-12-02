@@ -78,11 +78,45 @@ export function toast(message, type = 'ok') {
 }
 
 /** Bảng dữ liệu / data table. columns: [{label, render(row)}] */
-export function table(columns, rows, empty = 'Không có dữ liệu') {
+export function table(columns, rows, empty = 'Không có dữ liệu', { pageSize = 25 } = {}) {
   if (!rows || !rows.length) return `<div class="empty">${esc(empty)}</div>`;
-  return `<div class="table-wrap"><table><thead><tr>${columns.map((c) => `<th class="${c.cls || ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map((r, i) => `<tr>${columns.map((c) => `<td class="${c.cls || ''}">${c.render(r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return paged(rows, pageSize, (part) => `<div class="table-wrap"><table><thead><tr>${columns.map((c) => `<th class="${c.cls || ''}">${esc(c.label)}</th>`).join('')}</tr></thead>
+    <tbody>${part.map((r, i) => `<tr>${columns.map((c) => `<td class="${c.cls || ''}">${c.render(r, i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
 }
+
+/** Danh sách thẻ/accordion có "Hiện thêm" (không thả nổi cả danh sách dài) / card list with "show more" */
+export function pagedList(items, renderItem, { empty = 'Không có dữ liệu', pageSize = 10 } = {}) {
+  if (!items || !items.length) return `<div class="empty">${esc(empty)}</div>`;
+  return paged(items, pageSize, (part) => `<div class="list">${part.map(renderItem).join('')}</div>`);
+}
+
+// Phân trang phía trình duyệt: hiển thị từng đợt, "Hiện thêm" / "Hiện tất cả" / client-side paging
+const PAGED = new Map();
+let pagedSeq = 0;
+function pagedInner(id) {
+  const p = PAGED.get(id);
+  const left = p.items.length - p.shown;
+  return p.render(p.items.slice(0, p.shown)) + `<div class="table-more"><span>${left > 0 ? `Hiển thị ${p.shown} / ${p.items.length}` : `Đã hiển thị tất cả ${p.items.length}`}</span>
+    ${left > 0 ? `<button type="button" class="btn ghost sm" data-more="${id}">Hiện thêm ${Math.min(p.size, left)}</button>
+    <button type="button" class="btn ghost sm" data-more="${id}" data-all="1">Hiện tất cả</button>` : ''}</div>`;
+}
+function paged(items, size, render) {
+  if (items.length <= size) return render(items);
+  if (PAGED.size > 80) PAGED.delete(PAGED.keys().next().value);
+  const id = 'pg' + (++pagedSeq);
+  PAGED.set(id, { items, size, shown: size, render });
+  return `<div class="paged" id="${id}">${pagedInner(id)}</div>`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-more]');
+  if (!b) return;
+  const id = b.dataset.more;
+  const p = PAGED.get(id);
+  const el = document.getElementById(id);
+  if (!p || !el) return;
+  p.shown = b.dataset.all ? p.items.length : Math.min(p.items.length, p.shown + p.size);
+  el.innerHTML = pagedInner(id);
+});
 
 /**
  * Hộp thoại form. fields: [{name,label,type,value,options,required,step,min,max,full}]

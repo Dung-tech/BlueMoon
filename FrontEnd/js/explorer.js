@@ -214,14 +214,26 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
     if (focus) el.querySelector('[data-ex=close]').focus();
   }
 
+  // Ghi căn đang mở vào URL (#people?canHoId=…) để tải lại / chia sẻ liên kết; replaceState không kích hoạt hashchange.
+  function syncUrl(id) {
+    const [path, query = ''] = (location.hash || '').split('?');
+    if (!path) return;
+    const p = new URLSearchParams(query);
+    if (id) p.set('canHoId', id); else p.delete('canHoId');
+    const q = p.toString();
+    history.replaceState(null, '', location.pathname + location.search + path + (q ? '?' + q : ''));
+  }
+
   function select(id, focus = true) {
     st.sel = id;
+    syncUrl(id);
     renderGrid();
     renderDrawer(focus);
   }
   function closeDrawer() {
     const was = st.sel;
     st.sel = null;
+    syncUrl(null);
     renderGrid();
     renderDrawer();
     const card = was && root.querySelector(`.apt-card[data-apt="${was}"]`);

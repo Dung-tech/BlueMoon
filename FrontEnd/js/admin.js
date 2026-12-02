@@ -1,7 +1,7 @@
 // admin.js — Giao diện Ban quản trị / Admin console
 import { api, download, openFile, qs } from './api.js';
 import { requireRole } from './auth.js';
-import { $, esc, money, num, date, dateTime, label, badge, options, table, toast, formModal, infoModal, confirmBox, shell, link, groupBy, groupedLines, toggleAll, credentialModal } from './ui.js';
+import { $, esc, money, num, date, dateTime, label, badge, options, table, pagedList, toast, formModal, infoModal, confirmBox, shell, link, groupBy, groupedLines, toggleAll, credentialModal } from './ui.js';
 import { icon } from './icons.js';
 import { mountExplorer } from './explorer.js';
 import { mountRequestQueue } from './vehicle-requests.js';
@@ -710,9 +710,9 @@ async function vehicles(view, tab = 'vehicles', f = {}) {
 async function notifications(view) {
   const rows = await api('/api/admin/notifications');
   view.innerHTML = `<div class="toolbar"><small class="hint">${rows.length} thông báo · bấm vào tiêu đề để xem nội dung đầy đủ</small><span class="spacer"></span><button class="btn primary" data-act="add">+ Gửi thông báo</button></div>
-    <div class="list">${rows.map((t) => `<details class="note acc-note"><summary>${badge(t.loai)}<strong>${esc(t.tieuDe)}</strong>
+    ${pagedList(rows, (t) => `<details class="note acc-note"><summary>${badge(t.loai)}<strong>${esc(t.tieuDe)}</strong>
       <span class="spacer"></span><small>${t.soCan ? 'Căn ' + esc(t.soCan) : 'Toàn chung cư'} · ${dateTime(t.createdAt)}</small></summary>
-      <p>${esc(t.noiDung)}</p><div class="row-actions">${btn('del', t.id, 'Xóa thông báo', 'danger')}</div></details>`).join('') || '<div class="empty">Chưa có thông báo</div>'}</div>`;
+      <p>${esc(t.noiDung)}</p><div class="row-actions">${btn('del', t.id, 'Xóa thông báo', 'danger')}</div></details>`, { empty: 'Chưa có thông báo' })}`;
   bind(view, {
     add: async () => {
       const ok = await formModal('Gửi thông báo', [

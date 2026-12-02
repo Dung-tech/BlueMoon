@@ -136,7 +136,7 @@ mvn test                      # hoặc .\mvnw.cmd test
 docker run --rm -v "${PWD}\Backend:/app" -w /app maven:3.9-eclipse-temurin-25 mvn -B test
 ```
 
-88 test JUnit 5 (11 lớp): chuyển đi + ẩn danh, yêu cầu xe (duyệt/từ chối/tệp), kiểm tra phản ánh (bảng 24 trường hợp, 422, 429), tài khoản theo căn hộ + đổi mật khẩu lần đầu, quỹ đóng góp tự nguyện, nội quy, trạng thái hóa đơn, quy tắc 30 tầng (bảng quyết định), JWT, phân quyền 401/403, API admin/cư dân, lập hóa đơn, thanh toán một phần/đủ/vượt, mã giao dịch trùng, chỉ số tiện ích, đổi mật khẩu, chủ hộ duy nhất, CCCD trùng, xuất Excel. Test dùng H2 (chế độ MySQL), không cần MySQL.
+90 test JUnit 5 (12 lớp): chuyển đi + ẩn danh, yêu cầu xe (duyệt/từ chối/tệp, thông báo tự động cho cư dân), kiểm tra phản ánh (bảng 24 trường hợp, 422, 429), tài khoản theo căn hộ + đổi mật khẩu lần đầu, quỹ đóng góp tự nguyện, nội quy, trạng thái hóa đơn, quy tắc 30 tầng (bảng quyết định), JWT, phân quyền 401/403, API admin/cư dân, lập hóa đơn, thanh toán một phần/đủ/vượt, mã giao dịch trùng, chỉ số tiện ích, đổi mật khẩu, chủ hộ duy nhất, CCCD trùng, xuất Excel. Test dùng H2 (chế độ MySQL), không cần MySQL.
 
 ---
 
@@ -164,6 +164,6 @@ Bộ hồ sơ Kỹ thuật phần mềm (IT4082 / IEEE 830, tiếng Việt) và 
 | [docs/README.md](docs/README.md) | Mục lục hồ sơ, hướng dẫn xem sơ đồ Mermaid, checklist nộp bài cuối kỳ |
 | [docs/01-SRS.md](docs/01-SRS.md) | Đặc tả yêu cầu: phạm vi 30 tầng, tác nhân, biểu phí, chức năng V1+V2, NFR, Use Case, RTM |
 | [docs/02-SDD.md](docs/02-SDD.md) | Thiết kế: kiến trúc 3 lớp, triển khai Docker, ERD 13 bảng, Class / Sequence / Activity, REST API, Frontend |
-| [docs/03-Test-Plan-and-Report.md](docs/03-Test-Plan-and-Report.md) | Kế hoạch kiểm thử, 88/88 JUnit PASS, Smoke Test Docker Desktop, ma trận phủ yêu cầu |
+| [docs/03-Test-Plan-and-Report.md](docs/03-Test-Plan-and-Report.md) | Kế hoạch kiểm thử, 90/90 JUnit PASS, Smoke Test Docker Desktop, ma trận phủ yêu cầu |
 | [docs/04-Team-Workflow-and-Demo.md](docs/04-Team-Workflow-and-Demo.md) | Quy trình Git/PR/CI, bảo mật `.env`, kịch bản demo 10 phút |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | GitHub Actions: `mvn -B test` (JDK 25 LTS) và kiểm tra `docker-compose.yml` / Nginx |
