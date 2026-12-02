@@ -51,5 +51,9 @@ public class DangKyXe extends Auditable {
     @Column(name = "den_ngay")
     private LocalDate denNgay;
 
+    /** Hiệu lực đến (đặt khi gia hạn được duyệt) / valid until, set when a renewal is approved. */
+    @Column(name = "het_han")
+    private LocalDate hetHan;
+
     public enum LoaiXe { XE_MAY, O_TO }
 }

@@ -30,6 +30,9 @@ public class ResidentPortalService {
     /** Căn hộ đang cư trú của tài khoản / the account's current apartment id. */
     @Transactional(readOnly = true)
     public Long myCanHoId(AppUser user) {
+        if (user.canHoId() != null) {
+            return user.canHoId();
+        }
         if (user.cuDanId() == null) {
             throw ApiException.notFound("Tài khoản chưa được liên kết với cư dân nào");
         }

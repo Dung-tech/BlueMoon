@@ -47,6 +47,15 @@ public class TaiKhoan extends Auditable {
     @JoinColumn(name = "cu_dan_id")
     private CuDan cuDan;
 
+    /** Căn hộ sở hữu tài khoản (mỗi căn một tài khoản) / apartment this account belongs to (one per apartment). */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "can_ho_id", unique = true)
+    private CanHo canHo;
+
+    /** Bắt đổi mật khẩu ở lần đăng nhập đầu / must change the generated password on first login. */
+    @Column(name = "must_change_password", nullable = false)
+    private boolean mustChangePassword = false;
+
     @Column(name = "lan_dang_nhap_cuoi")
     private LocalDateTime lanDangNhapCuoi;
 

@@ -5,6 +5,7 @@ import com.bluemoon.dto.Requests.*;
 import com.bluemoon.dto.Responses.*;
 import com.bluemoon.exception.ApiException;
 import com.bluemoon.repository.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,6 +14,8 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 /**
  * Thu phí: khoản thu, đợt thu, chỉ số tiện ích, lập hóa đơn và ghi nhận thanh toán.
@@ -28,10 +31,14 @@ public class BillingService {
     private final CanHoRepository canHoRepo;
     private final DangKyXeRepository xeRepo;
     private final TaiKhoanRepository taiKhoanRepo;
+    private final CuTruRepository cuTruRepo;
+    private final BigDecimal minContribution;
 
     public BillingService(KhoanThuRepository khoanThuRepo, DotThuRepository dotThuRepo, HoaDonRepository hoaDonRepo,
                           ThanhToanRepository thanhToanRepo, ChiSoTienIchRepository chiSoRepo,
-                          CanHoRepository canHoRepo, DangKyXeRepository xeRepo, TaiKhoanRepository taiKhoanRepo) {
+                          CanHoRepository canHoRepo, DangKyXeRepository xeRepo, TaiKhoanRepository taiKhoanRepo,
+                          CuTruRepository cuTruRepo,
+                          @Value("${app.fund.min-contribution:10000}") BigDecimal minContribution) {
         this.khoanThuRepo = khoanThuRepo;
         this.dotThuRepo = dotThuRepo;
         this.hoaDonRepo = hoaDonRepo;
@@ -40,6 +47,14 @@ public class BillingService {
         this.canHoRepo = canHoRepo;
         this.xeRepo = xeRepo;
         this.taiKhoanRepo = taiKhoanRepo;
+        this.cuTruRepo = cuTruRepo;
+        this.minContribution = minContribution;
+    }
+
+    /** Tên chủ hộ đang cư trú của căn hộ (ảnh chụp ghi trên hóa đơn) / current head's name for the invoice snapshot. */
+    private String headName(Long canHoId) {
+        return cuTruRepo.findActiveByCanHo(canHoId).stream().filter(CuTru::isLaChuHo)
+                .map(t -> t.getCuDan().getHoTen()).findFirst().orElse(null);
     }
 
     // ================= Khoản thu / Fee catalog =================
@@ -249,6 +264,9 @@ public class BillingService {
         if (dot.getTrangThai() == DotThu.TrangThai.DONG) {
             throw ApiException.badRequest("Đợt thu đã đóng, không thể lập thêm hóa đơn");
         }
+        if (dot.getLoai() == DotThu.Loai.DONG_GOP) {
+            throw ApiException.badRequest("Quỹ đóng góp tự nguyện không lập hóa đơn hàng loạt — cư dân tự chọn quỹ và đóng góp trên cổng cư dân");
+        }
         List<KhoanThu> fees = khoanThuRepo.findAllByOrderByIdAsc().stream().filter(KhoanThu::isKichHoat).toList();
         int created = 0;
         int skipped = 0;
@@ -276,6 +294,7 @@ public class BillingService {
         h.setCanHo(c);
         h.setDotThu(dot);
         h.setHanNop(dot.getHanNop());
+        h.setTenChuHo(headName(c.getId()));
         if (dot.getLoai() == DotThu.Loai.HANG_THANG) {
             for (KhoanThu k : fees) {
                 if (!k.isBatBuoc()) continue;
@@ -323,6 +342,108 @@ public class BillingService {
         line.setMoTa(moTa);
         h.getChiTiet().add(line);
         return line;
+    }
+
+    // ================= Quỹ đóng góp tự nguyện / Voluntary funds =================
+
+    private static final BigDecimal MAX_CONTRIBUTION = BigDecimal.valueOf(100_000_000L);
+
+    public BigDecimal getMinContribution() {
+        return minContribution;
+    }
+
+    /** Các quỹ đang mở kèm phần đóng góp của căn hộ / open funds with this apartment's contributions so far. */
+    @Transactional(readOnly = true)
+    public List<QuyRes> openFunds(Long canHoId) {
+        return dotThuRepo.findByLoaiAndTrangThaiOrderByTuNgayDescIdDesc(DotThu.Loai.DONG_GOP, DotThu.TrangThai.MO)
+                .stream().map(d -> fundRes(d, canHoId)).toList();
+    }
+
+    /** Các lần đóng góp của căn hộ cho một quỹ / this apartment's contributions to one fund. */
+    @Transactional(readOnly = true)
+    public List<ThanhToanRes> contributions(Long dotThuId, Long canHoId) {
+        return hoaDonRepo.findByCanHoIdAndDotThuId(canHoId, dotThuId)
+                .map(h -> thanhToanRepo.search(h.getId(), canHoId).stream().map(ThanhToanRes::of).toList())
+                .orElse(List.of());
+    }
+
+    private QuyRes fundRes(DotThu d, Long canHoId) {
+        HoaDon h = canHoId == null ? null : hoaDonRepo.findByCanHoIdAndDotThuId(canHoId, d.getId()).orElse(null);
+        BigDecimal paid = h == null ? BigDecimal.ZERO : h.getDaThanhToan();
+        long n = h == null ? 0 : thanhToanRepo.search(h.getId(), canHoId).size();
+        BigDecimal hint = khoanThuRepo.findAllByOrderByIdAsc().stream()
+                .filter(k -> k.isKichHoat() && k.getLoai() == KhoanThu.Loai.DONG_GOP).map(KhoanThu::getDonGia)
+                .findFirst().orElse(minContribution);
+        return new QuyRes(d.getId(), d.getMaDot(), d.getTen(), d.getTuNgay(), d.getDenNgay(), minContribution, hint, paid, n);
+    }
+
+    /**
+     * Cư dân đóng góp vào quỹ đang mở (nhiều lần, tối thiểu {@code app.fund.min-contribution}); thanh toán giả lập
+     * QR/chuyển khoản, sinh mã giao dịch "SIM-...". Mỗi (căn hộ, quỹ) có một hóa đơn cộng dồn các lần đóng.
+     * Resident contributes to an open fund (repeatable, minimum enforced); simulated QR/bank transfer.
+     */
+    @Transactional
+    public DongGopKetQua contribute(Long dotThuId, Long canHoId, DongGopRequest r, Long taiKhoanId) {
+        TaiKhoan actor = taiKhoanRepo.findById(taiKhoanId).orElse(null);
+        return contribute(dotThuId, canHoId, r, actor, LocalDateTime.now(ZoneOffset.UTC));
+    }
+
+    /** Biến thể dùng chung với DataSeeder (đặt được thời điểm) / variant used by the seeder (explicit timestamp). */
+    @Transactional
+    public DongGopKetQua contribute(Long dotThuId, Long canHoId, DongGopRequest r, TaiKhoan actor, LocalDateTime when) {
+        if (r.phuongThuc() == ThanhToan.PhuongThuc.TIEN_MAT) {
+            throw ApiException.badRequest("Cư dân chỉ đóng góp qua QR hoặc chuyển khoản");
+        }
+        BigDecimal amount = r.soTien();
+        if (amount.stripTrailingZeros().scale() > 0) {
+            throw ApiException.badRequest("Số tiền đóng góp phải là số nguyên đồng");
+        }
+        if (amount.compareTo(minContribution) < 0) {
+            throw ApiException.badRequest("Số tiền đóng góp tối thiểu là "
+                    + java.text.NumberFormat.getInstance(Locale.of("vi", "VN")).format(minContribution) + " đ");
+        }
+        if (amount.compareTo(MAX_CONTRIBUTION) > 0) {
+            throw ApiException.badRequest("Số tiền mỗi lần đóng góp tối đa 100.000.000 đ");
+        }
+        DotThu dot = getPeriod(dotThuId);
+        if (dot.getLoai() != DotThu.Loai.DONG_GOP) {
+            throw ApiException.badRequest("Đợt thu này không phải quỹ đóng góp tự nguyện");
+        }
+        if (dot.getTrangThai() != DotThu.TrangThai.MO) {
+            throw ApiException.conflict("Quỹ đã đóng, không nhận thêm đóng góp");
+        }
+        KhoanThu fee = khoanThuRepo.findAllByOrderByIdAsc().stream()
+                .filter(k -> k.isKichHoat() && k.getLoai() == KhoanThu.Loai.DONG_GOP).findFirst()
+                .orElseThrow(() -> ApiException.conflict("Chưa có khoản thu đóng góp nào đang áp dụng"));
+        CanHo c = canHoRepo.findById(canHoId).orElseThrow(() -> ApiException.notFound("Không tìm thấy căn hộ"));
+        HoaDon h = hoaDonRepo.findByCanHoIdAndDotThuId(c.getId(), dot.getId()).orElseGet(() -> {
+            HoaDon n = new HoaDon();
+            n.setMaHoaDon("HD-" + dot.getMaDot() + "-" + c.getSoCan());
+            n.setCanHo(c);
+            n.setDotThu(dot);
+            n.setHanNop(dot.getHanNop());
+            n.setTenChuHo(headName(c.getId()));
+            return n;
+        });
+        int lanThu = h.getChiTiet().size() + 1;
+        addLine(h, fee, null, BigDecimal.ONE, amount, "Đóng góp lần " + lanThu);
+        h.setTongTien(h.getTongTien().add(amount));
+        h.setDaThanhToan(h.getDaThanhToan().add(amount));
+        h.capNhatTrangThai();
+        h = hoaDonRepo.save(h);
+
+        ThanhToan t = new ThanhToan();
+        t.setHoaDon(h);
+        t.setSoTien(amount);
+        t.setPhuongThuc(r.phuongThuc());
+        t.setMaGiaoDich("SIM-" + when.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss")) + "-"
+                + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT));
+        t.setNguoiNop(actor == null ? null : actor.getHoTen());
+        t.setNguoiGhiNhan(actor);
+        t.setThoiDiem(when);
+        t.setGhiChu("Đóng góp quỹ — thanh toán giả lập (chưa chuyển tiền thật)");
+        t = thanhToanRepo.save(t);
+        return new DongGopKetQua(ThanhToanRes.of(t), fundRes(dot, c.getId()));
     }
 
     // ================= Thanh toán / Payments =================

@@ -8,6 +8,8 @@ import com.bluemoon.dto.Requests.*;
 import com.bluemoon.dto.Responses.*;
 import com.bluemoon.exception.ApiException;
 import com.bluemoon.repository.*;
+import com.bluemoon.security.PasswordGenerator;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -165,23 +167,70 @@ public class PeopleService {
 
     @Transactional(readOnly = true)
     public List<TaiKhoanRes> listAccounts() {
-        return taiKhoanRepo.findAll().stream().map(TaiKhoanRes::of).toList();
+        return taiKhoanRepo.findAll(Sort.by("id")).stream().map(this::toAccountRes).toList();
     }
 
-    /** Ban quản trị cấp tài khoản cho cư dân / admin registers an account for a resident. */
-    @Transactional
-    public TaiKhoanRes createResidentAccount(TaiKhoanRequest r) {
-        if (taiKhoanRepo.existsByTenDangNhap(r.tenDangNhap().trim())) {
-            throw ApiException.conflict("Tên đăng nhập đã tồn tại");
+    private TaiKhoanRes toAccountRes(TaiKhoan t) {
+        CuDan head = null;
+        if (t.getCanHo() != null) {
+            head = cuTruRepo.findActiveByCanHo(t.getCanHo().getId()).stream().filter(CuTru::isLaChuHo)
+                    .map(CuTru::getCuDan).findFirst().orElse(null);
         }
-        CuDan d = getResident(r.cuDanId());
+        if (head == null) {
+            head = t.getCuDan();
+        }
+        return TaiKhoanRes.of(t, head);
+    }
+
+    /**
+     * Ban quản trị cấp tài khoản cho một căn hộ: tên đăng nhập = số căn, mật khẩu tạm do hệ thống sinh
+     * (trả về đúng một lần), bắt đổi mật khẩu ở lần đăng nhập đầu, căn hộ chuyển sang "Đang ở".
+     * Admin grants the apartment's single account: username = apartment code, generated one-time password.
+     */
+    @Transactional
+    public CapTaiKhoanKetQua createResidentAccount(CapTaiKhoanRequest r) {
+        CanHo c = canHoRepo.findById(r.canHoId())
+                .orElseThrow(() -> ApiException.notFound("Không tìm thấy căn hộ #" + r.canHoId()));
+        if (taiKhoanRepo.existsByCanHoId(c.getId())) {
+            throw ApiException.conflict("Căn hộ " + c.getSoCan() + " đã có tài khoản (mỗi căn hộ chỉ một tài khoản)");
+        }
+        if (taiKhoanRepo.existsByTenDangNhap(c.getSoCan())) {
+            throw ApiException.conflict("Tên đăng nhập " + c.getSoCan() + " đã tồn tại");
+        }
+        CuDan head = cuTruRepo.findActiveByCanHo(c.getId()).stream().filter(CuTru::isLaChuHo)
+                .map(CuTru::getCuDan).findFirst()
+                .orElseThrow(() -> ApiException.conflict("Căn hộ " + c.getSoCan()
+                        + " chưa có chủ hộ đang cư trú — hãy đăng ký chủ hộ trước khi cấp tài khoản"));
+        if (taiKhoanRepo.existsByCuDanId(head.getId())) {
+            throw ApiException.conflict("Chủ hộ " + head.getHoTen() + " đã gắn với một tài khoản khác");
+        }
+        String temp = PasswordGenerator.temporary();
         TaiKhoan tk = new TaiKhoan();
-        tk.setTenDangNhap(r.tenDangNhap().trim());
-        tk.setMatKhauHash(passwordEncoder.encode(r.matKhau()));
-        tk.setHoTen(d.getHoTen());
-        tk.setEmail(d.getEmail());
+        tk.setTenDangNhap(c.getSoCan());
+        tk.setMatKhauHash(passwordEncoder.encode(temp));
+        tk.setHoTen(head.getHoTen());
+        tk.setEmail(head.getEmail());
         tk.setVaiTro(TaiKhoan.VaiTro.RESIDENT);
-        tk.setCuDan(d);
-        return TaiKhoanRes.of(taiKhoanRepo.save(tk));
+        tk.setCuDan(head);
+        tk.setCanHo(c);
+        tk.setMustChangePassword(true);
+        tk = taiKhoanRepo.save(tk);
+        if (c.getTrangThai() == CanHo.TrangThai.TRONG) {
+            c.setTrangThai(CanHo.TrangThai.DANG_O);
+        }
+        return new CapTaiKhoanKetQua(toAccountRes(tk), temp);
+    }
+
+    /** Cấp lại mật khẩu tạm cho tài khoản cư dân (quên mật khẩu) / reset to a new one-time temporary password. */
+    @Transactional
+    public CapTaiKhoanKetQua resetAccountPassword(Long id) {
+        TaiKhoan tk = taiKhoanRepo.findById(id).orElseThrow(() -> ApiException.notFound("Không tìm thấy tài khoản #" + id));
+        if (tk.getVaiTro() != TaiKhoan.VaiTro.RESIDENT) {
+            throw ApiException.badRequest("Chỉ cấp lại mật khẩu cho tài khoản cư dân");
+        }
+        String temp = PasswordGenerator.temporary();
+        tk.setMatKhauHash(passwordEncoder.encode(temp));
+        tk.setMustChangePassword(true);
+        return new CapTaiKhoanKetQua(toAccountRes(tk), temp);
     }
 }

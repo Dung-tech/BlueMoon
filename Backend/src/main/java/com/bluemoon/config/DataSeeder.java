@@ -1,6 +1,7 @@
 package com.bluemoon.config;
 
 import com.bluemoon.domain.*;
+import com.bluemoon.dto.Requests.DongGopRequest;
 import com.bluemoon.dto.Requests.ThanhToanRequest;
 import com.bluemoon.dto.Responses.ThanhToanRes;
 import com.bluemoon.repository.*;
@@ -17,14 +18,16 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 /**
  * Nạp dữ liệu mẫu khi CSDL trống (mật khẩu băm bằng PasswordEncoder nên luôn hợp lệ).
  * Seeds realistic demo data on an empty database; passwords are hashed with PasswordEncoder.
  *
- * Tài khoản demo / demo accounts: admin / Admin@123, cu_dan1 / Cudan@123, cu_dan2 / Cudan@123
+ * Tài khoản demo / demo accounts: admin / Admin@123; cư dân đăng nhập bằng số căn: 1205 / Cudan@123 (Nguyễn Văn An), 603 / Cudan@123
  */
 @Component
 public class DataSeeder implements CommandLineRunner {
@@ -54,6 +57,8 @@ public class DataSeeder implements CommandLineRunner {
     private final ThanhToanRepository thanhToanRepo;
     private final ThongBaoRepository thongBaoRepo;
     private final PhanAnhRepository phanAnhRepo;
+    private final NoiQuyRepository noiQuyRepo;
+    private final YeuCauXeRepository yeuCauXeRepo;
     private final BillingService billingService;
     private final PasswordEncoder passwordEncoder;
 
@@ -62,7 +67,9 @@ public class DataSeeder implements CommandLineRunner {
                       DangKyXeRepository xeRepo, KhoanThuRepository khoanThuRepo, DotThuRepository dotThuRepo,
                       ChiSoTienIchRepository chiSoRepo, HoaDonRepository hoaDonRepo,
                       ThanhToanRepository thanhToanRepo, ThongBaoRepository thongBaoRepo,
-                      PhanAnhRepository phanAnhRepo, BillingService billingService, PasswordEncoder passwordEncoder) {
+                      PhanAnhRepository phanAnhRepo, NoiQuyRepository noiQuyRepo, YeuCauXeRepository yeuCauXeRepo,
+                      BillingService billingService,
+                      PasswordEncoder passwordEncoder) {
         this.enabled = enabled;
         this.taiKhoanRepo = taiKhoanRepo;
         this.canHoRepo = canHoRepo;
@@ -76,6 +83,8 @@ public class DataSeeder implements CommandLineRunner {
         this.thanhToanRepo = thanhToanRepo;
         this.thongBaoRepo = thongBaoRepo;
         this.phanAnhRepo = phanAnhRepo;
+        this.noiQuyRepo = noiQuyRepo;
+        this.yeuCauXeRepo = yeuCauXeRepo;
         this.billingService = billingService;
         this.passwordEncoder = passwordEncoder;
     }
@@ -89,7 +98,7 @@ public class DataSeeder implements CommandLineRunner {
         log.info("BlueMoon: CSDL trống, đang nạp dữ liệu mẫu / seeding demo data...");
         Random rnd = new Random(2026);
 
-        TaiKhoan admin = account("admin", "Admin@123", "Ban Quản Trị BlueMoon", "bqt@bluemoon.vn", TaiKhoan.VaiTro.ADMIN, null);
+        TaiKhoan admin = account("admin", "Admin@123", "Ban Quản Trị BlueMoon", "bqt@bluemoon.vn", TaiKhoan.VaiTro.ADMIN, null, null);
 
         // 1) 30 tầng / 30 floors
         List<CanHo> households = new ArrayList<>();
@@ -123,6 +132,8 @@ public class DataSeeder implements CommandLineRunner {
         // 2) Cư dân & cư trú / residents & residency
         TaiKhoan cuDan1 = null;
         TaiKhoan cuDan2 = null;
+        Map<Long, CuDan> headByUnit = new HashMap<>();
+        Map<Long, TaiKhoan> accountByUnit = new HashMap<>();
         int cccdSeq = 1;
         int plateSeq = 1;
         for (int h = 0; h < households.size(); h++) {
@@ -138,6 +149,7 @@ public class DataSeeder implements CommandLineRunner {
             LocalDate moveIn = LocalDate.of(2023, 6 + h % 6, 1 + h % 27);
             CuTru.LoaiCuTru loai = rented ? CuTru.LoaiCuTru.TAM_TRU : CuTru.LoaiCuTru.THUONG_TRU;
             residency(head, c, true, CuTru.QuanHe.CHU_HO, loai, moveIn);
+            headByUnit.put(c.getId(), head);
 
             CuDan spouse = person(isDemo ? "Trần Thị Bình" : HO[(h + 3) % HO.length] + " " + DEM_NU[rnd.nextInt(DEM_NU.length)] + " " + TEN_NU[rnd.nextInt(TEN_NU.length)],
                     head.getNgaySinh().plusYears(2), CuDan.GioiTinh.NU, cccdSeq++, NGHE[rnd.nextInt(NGHE.length)], head.getQueQuan());
@@ -169,9 +181,12 @@ public class DataSeeder implements CommandLineRunner {
             }
 
             if (isDemo) {
-                cuDan1 = account("cu_dan1", "Cudan@123", head.getHoTen(), "an.nguyen@example.com", TaiKhoan.VaiTro.RESIDENT, head);
+                // Tên đăng nhập = số căn / username = apartment code
+                cuDan1 = account(c.getSoCan(), "Cudan@123", head.getHoTen(), "an.nguyen@example.com", TaiKhoan.VaiTro.RESIDENT, head, c);
+                accountByUnit.put(c.getId(), cuDan1);
             } else if (cuDan2 == null && !rented) {
-                cuDan2 = account("cu_dan2", "Cudan@123", head.getHoTen(), null, TaiKhoan.VaiTro.RESIDENT, head);
+                cuDan2 = account(c.getSoCan(), "Cudan@123", head.getHoTen(), null, TaiKhoan.VaiTro.RESIDENT, head, c);
+                accountByUnit.put(c.getId(), cuDan2);
             }
         }
 
@@ -210,7 +225,6 @@ public class DataSeeder implements CommandLineRunner {
         // 6) Hóa đơn + thanh toán / invoices + payments
         billingService.generateInvoices(t10.getId());
         billingService.generateInvoices(t11.getId());
-        billingService.generateInvoices(dg.getId());
         int n = 0;
         for (HoaDon h : hoaDonRepo.search(t10.getId(), null, null)) {
             n++;
@@ -226,13 +240,32 @@ public class DataSeeder implements CommandLineRunner {
             BigDecimal amount = n % 2 == 0 ? h.getTongTien() : h.getTongTien().divide(BigDecimal.valueOf(2));
             pay(admin, h, amount, ThanhToan.PhuongThuc.QR, LocalDateTime.of(2026, 11, 25 + n % 5, 3, 30));
         }
-        n = 0;
-        for (HoaDon h : hoaDonRepo.search(dg.getId(), null, null)) {
-            if (++n % 4 == 0) {
-                pay(admin, h, h.getTongTien(), ThanhToan.PhuongThuc.TIEN_MAT, LocalDateTime.of(2026, 11, 20, 4, 0));
+        // Quỹ vì người nghèo: tự nguyện, không lập hóa đơn hàng loạt — vài hộ đã đóng góp (có hộ đóng nhiều lần)
+        // Voluntary fund: not bulk-billed — a few households have contributed (some more than once)
+        long[] amounts = {50_000, 100_000, 200_000, 20_000};
+        for (int i = 0; i < households.size(); i++) {
+            CanHo c = households.get(i);
+            boolean demo = c.getSoCan().equals("1205");
+            if (i % 4 != 0 && !demo) continue;
+            int times = demo ? 2 : (i % 8 == 0 ? 2 : 1);
+            for (int k = 0; k < times; k++) {
+                long amount = demo ? (k == 0 ? 50_000 : 30_000) : amounts[(i / 4 + k) % amounts.length];
+                var res = billingService.contribute(dg.getId(), c.getId(), new DongGopRequest(BigDecimal.valueOf(amount),
+                        (i + k) % 2 == 0 ? ThanhToan.PhuongThuc.QR : ThanhToan.PhuongThuc.CHUYEN_KHOAN),
+                        accountByUnit.get(c.getId()), LocalDateTime.of(2026, 11, 18 + (i + k) % 10, 8 + (i + k) % 9, 10 + k));
+                ThanhToan tt = thanhToanRepo.findById(res.thanhToan().id()).orElseThrow();
+                tt.setNguoiNop(headByUnit.get(c.getId()).getHoTen());
             }
         }
         t10.setTrangThai(DotThu.TrangThai.DONG);
+
+        if (noiQuyRepo.count() == 0) {
+            NoiQuy rule = new NoiQuy();
+            rule.setTieuDe("Nội quy tòa nhà BlueMoon");
+            rule.setNoiDung("Nội dung nội quy chung của tòa nhà sẽ được Ban quản trị cập nhật.");
+            rule.setThuTu(1);
+            noiQuyRepo.save(rule);
+        }
 
         // 7) Thông báo & phản ánh / notifications & feedback
         CanHo demoUnit = canHoRepo.findBySoCan("1205").orElseThrow();
@@ -247,12 +280,15 @@ public class DataSeeder implements CommandLineRunner {
         if (cuDan2 != null) {
             CanHo c2 = cuTruRepo.findActiveByCuDan(cuDan2.getCuDan().getId()).get(0).getCanHo();
             feedback(cuDan2, c2, "Xe lạ đỗ chỗ của căn hộ", "Có xe ô tô lạ đỗ vào chỗ đã đăng ký tại hầm B1.", PhanAnh.DanhMuc.AN_NINH, PhanAnh.TrangThai.DA_XU_LY, "Bảo vệ đã xử lý và nhắc nhở chủ xe.");
+            vehicleRequest(cuDan2, c2, YeuCauXe.Loai.DANG_KY_MOI, "51K-888.88", DangKyXe.LoaiXe.O_TO, "Mazda CX-5", "Trắng");
         }
+        vehicleRequest(cuDan1, demoUnit, YeuCauXe.Loai.DANG_KY_MOI, "29A-777.77", DangKyXe.LoaiXe.XE_MAY, "Honda SH", "Đen");
         log.info("BlueMoon: đã nạp {} căn hộ, {} cư dân, {} hóa đơn, {} thanh toán",
                 canHoRepo.count(), cuDanRepo.count(), hoaDonRepo.count(), thanhToanRepo.count());
     }
 
-    private TaiKhoan account(String user, String rawPassword, String hoTen, String email, TaiKhoan.VaiTro role, CuDan cuDan) {
+    private TaiKhoan account(String user, String rawPassword, String hoTen, String email, TaiKhoan.VaiTro role, CuDan cuDan,
+                             CanHo canHo) {
         TaiKhoan t = new TaiKhoan();
         t.setTenDangNhap(user);
         t.setMatKhauHash(passwordEncoder.encode(rawPassword));
@@ -260,6 +296,7 @@ public class DataSeeder implements CommandLineRunner {
         t.setEmail(email);
         t.setVaiTro(role);
         t.setCuDan(cuDan);
+        t.setCanHo(canHo);
         return taiKhoanRepo.save(t);
     }
 
@@ -298,6 +335,20 @@ public class DataSeeder implements CommandLineRunner {
         t.setTuNgay(from);
         t.setGhiChu(loai == CuTru.LoaiCuTru.TAM_VANG ? "Đi học xa" : null);
         cuTruRepo.save(t);
+    }
+
+    /** Yêu cầu đăng ký xe đang chờ duyệt (mẫu cho màn duyệt) / a pending request so the approval queue has demo data. */
+    private void vehicleRequest(TaiKhoan sender, CanHo c, YeuCauXe.Loai loai, String plate, DangKyXe.LoaiXe loaiXe, String hang, String mau) {
+        YeuCauXe y = new YeuCauXe();
+        y.setCanHo(c);
+        y.setLoaiYeuCau(loai);
+        y.setBienSo(plate);
+        y.setLoaiXe(loaiXe);
+        y.setHangXe(hang);
+        y.setMauXe(mau);
+        y.setNguoiGuiId(sender.getId());
+        y.setNguoiGui(sender.getHoTen());
+        yeuCauXeRepo.save(y);
     }
 
     private void vehicle(CanHo c, CuDan owner, String plate, DangKyXe.LoaiXe loai, String hang, String mau, LocalDate from) {
@@ -380,6 +431,10 @@ public class DataSeeder implements CommandLineRunner {
         p.setPhanHoi(reply);
         p.setCanHo(c);
         p.setNguoiGui(user);
+        p.setTenNguoiGui(user.getHoTen());
+        p.setSoCanGui(c.getSoCan());
+        String lower = title.toLowerCase();
+        p.setViTri(lower.contains("hành lang") ? PhanAnh.ViTri.HANH_LANG : lower.contains("xe") ? PhanAnh.ViTri.HAM_XE : PhanAnh.ViTri.SANH_CHUNG);
         phanAnhRepo.save(p);
     }
 }

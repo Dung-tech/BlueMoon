@@ -23,7 +23,7 @@ flowchart TB
     Browser --> FE --> Nginx
   end
 
-  subgraph Application["Lớp ứng dụng — Spring Boot 3.5.16 / Java 17"]
+  subgraph Application["Lớp ứng dụng — Spring Boot 3.5.16 / Java 25 LTS"]
     Web["web: Auth · Health · ApartmentAdmin · PeopleAdmin<br/>BillingAdmin · OperationsAdmin · Resident"]
     Sec["security: JwtAuthFilter · JwtService · AppUserDetailsService"]
     Svc["service: Auth · Apartment · People · Billing<br/>Vehicle · Communication · Stats · ExcelExport · ResidentPortal"]
@@ -67,7 +67,7 @@ flowchart LR
       NGX["nginx:1.27-alpine<br/>health: wget login.html"]
     end
     subgraph BECtn["container bluemoon-backend"]
-      JAR["eclipse-temurin:17-jre<br/>app.jar · user 1001<br/>health: curl /actuator/health"]
+      JAR["eclipse-temurin:25-jre<br/>app.jar · user 1001<br/>health: curl /actuator/health"]
     end
     subgraph DBCtn["container bluemoon-mysql"]
       MY["mysql:8.0<br/>utf8mb4_unicode_ci · TZ=UTC<br/>health: mysqladmin ping"]
@@ -87,7 +87,7 @@ flowchart LR
 
 **Build:**
 
-- Backend: multi-stage `maven:3.9-eclipse-temurin-17` → `eclipse-temurin:17-jre`, `JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=UTC -Dfile.encoding=UTF-8"`.
+- Backend: multi-stage `maven:3.9-eclipse-temurin-25` → `eclipse-temurin:25-jre`, `JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=UTC -Dfile.encoding=UTF-8"`.
 - Frontend: copy `index.html`, `login.html`, `admin.html`, `resident.html`, `css/`, `js/`, `nginx.conf`.
 - Biến môi trường bắt buộc lấy từ `.env` (mẫu `.env.example`): `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` (≥ 32 ký tự). Cổng host mặc định 3000 / 8080 / 3307.
 
@@ -603,7 +603,8 @@ Mọi đường dẫn đều tương đối với backend `:8080` (hoặc qua Ng
 | PUT | `/api/admin/residencies/{id}` | Sửa cư trú |
 | POST | `/api/admin/residencies/{id}/end` | Kết thúc cư trú (`denNgay`) |
 | GET | `/api/admin/accounts` | Danh sách tài khoản |
-| POST | `/api/admin/accounts` | Cấp tài khoản cư dân |
+| POST | `/api/admin/accounts` | Cấp tài khoản theo căn hộ — body `{canHoId}`; trả về mật khẩu tạm một lần |
+| POST | `/api/admin/accounts/{id}/reset-password` | Cấp lại mật khẩu tạm cho tài khoản cư dân |
 
 ### BillingAdminController — `/api/admin` (ADMIN)
 
@@ -663,7 +664,7 @@ FrontEnd/
 ├── Dockerfile              # nginx:1.27-alpine
 ├── nginx.conf              # static + proxy /api, /swagger-ui, /v3/api-docs, /actuator/health
 ├── index.html              # điểm vào, chuyển tới trang phù hợp
-├── login.html              # form đăng nhập + nút điền sẵn admin / cu_dan1
+├── login.html              # form đăng nhập + nút điền sẵn admin / 1205 / 603
 ├── admin.html              # vỏ trang Ban quản trị, nạp js/admin.js
 ├── resident.html           # vỏ trang Cư dân, nạp js/resident.js
 ├── css/style.css           # giao diện dùng chung
@@ -684,4 +685,151 @@ Luồng trình bày: `shell()` trong `ui.js` dựng sidebar + `#view`; hash URL 
 
 ---
 
+## Bổ sung phiên bản 2026-12-02
+
+**Lược đồ (Flyway, chỉ thêm file mới, không sửa V1):**
+
+| Migration | Nội dung |
+|---|---|
+| `V2__tai_khoan_theo_can_ho.sql` | `tai_khoan.can_ho_id` (FK → `can_ho`, `UNIQUE`) và `must_change_password`; backfill từ chủ hộ đang cư trú; đổi `ten_dang_nhap` của các tài khoản cư dân hiện có thành số căn |
+| `V3__noi_quy.sql` | bảng `noi_quy(id, tieu_de, noi_dung, thu_tu, hieu_luc, …)` + một dòng giữ chỗ |
+| `V4__quy_dong_gop_tu_nguyen.sql` | dọn hóa đơn quỹ cũ lập hàng loạt: xóa hóa đơn quỹ chưa có đồng nào; hóa đơn có đóng góp được đưa về đúng số đã đóng (`DA_NOP`) |
+
+**Quỹ đóng góp:** dùng lại `dot_thu` (loại `DONG_GOP`, trạng thái `MO`) và `khoan_thu` loại `DONG_GOP`. Mỗi cặp (căn hộ, đợt) có **một** hóa đơn (`uk_hoa_don_can_dot`) cộng dồn mỗi lần đóng thành một dòng chi tiết và một `thanh_toan` (phương thức `QR`/`CHUYEN_KHOAN`, mã `SIM-yyyyMMddHHmmss-XXXXXX`). `BillingService.generateInvoices` từ chối đợt `DONG_GOP`.
+
+**Mật khẩu tạm / đổi mật khẩu lần đầu:** `PasswordGenerator` sinh mật khẩu 12 ký tự bằng `SecureRandom`; `AppUser.mustChangePassword` được `JwtAuthFilter` kiểm tra mỗi request; `AuthService.changePassword` xóa cờ.
+
+## Bổ sung phiên bản 2026-12-02 (đợt 2)
+
+**Lược đồ (Flyway, chỉ thêm file mới; V1–V4 không sửa):**
+
+| Migration | Nội dung |
+|---|---|
+| `V5__chuyen_di_va_nhat_ky.sql` | `hoa_don.ten_chu_ho` (bản chụp tên chủ hộ, backfill từ chủ hộ đang cư trú); `phan_anh.nguoi_gui_id` → NULL được, thêm `ten_nguoi_gui`, `so_can_gui` (backfill); bảng `chuyen_di`, `chuyen_di_cu_dan`, `nhat_ky_kiem_toan` |
+| `V6__yeu_cau_xe.sql` | `dang_ky_xe.het_han`; bảng `yeu_cau_xe`, `yeu_cau_xe_tep` (LONGBLOB) |
+| `V7__phan_anh_co_cau_truc.sql` | `phan_anh.vi_tri` (mặc định `KHAC`), `phan_anh.ngay_xay_ra` |
+
+Đã kiểm tra: áp V5–V7 lên CSDL MySQL 8 đang có dữ liệu demo (Flyway “Successfully applied 3 migrations … now at version v7”; Hibernate `ddl-auto=validate` qua) và dựng mới từ V1 (có `DataSeeder`).
+
+### Bảng mới
+
+```mermaid
+erDiagram
+    can_ho ||--o{ chuyen_di : "lịch sử chuyển đi"
+    chuyen_di ||--o{ chuyen_di_cu_dan : "cư dân của hộ"
+    can_ho ||--o{ yeu_cau_xe : "gửi"
+    dang_ky_xe |o--o{ yeu_cau_xe : "gia hạn/hủy"
+    yeu_cau_xe ||--o| yeu_cau_xe_tep : "biểu mẫu"
+    can_ho ||--o{ nhat_ky_kiem_toan : "ghi nhận"
+    chuyen_di {
+        bigint id PK
+        bigint can_ho_id FK
+        varchar so_can
+        varchar ten_chu_ho
+        date ngay_chuyen_di
+        decimal no_con_lai
+        varchar xac_nhan_no "KHONG_NO | BAO_LUU_NO"
+        date han_luu_tru
+        boolean da_an_danh
+        varchar ly_do_an_danh "HET_THOI_HAN_LUU_TRU | YEU_CAU_NGHI_DINH_13"
+    }
+    yeu_cau_xe {
+        bigint id PK
+        bigint can_ho_id FK
+        varchar loai_yeu_cau "DANG_KY_MOI | GIA_HAN | HUY"
+        varchar trang_thai "CHO_DUYET | DA_DUYET | TU_CHOI | DA_HUY"
+        bigint dang_ky_xe_id FK
+        varchar bien_so
+        varchar ly_do_tu_choi
+    }
+    yeu_cau_xe_tep {
+        bigint id PK
+        bigint yeu_cau_xe_id UK
+        varchar ten_tep
+        longblob noi_dung
+    }
+    nhat_ky_kiem_toan {
+        bigint id PK
+        datetime thoi_diem
+        varchar hanh_dong
+        varchar doi_tuong
+        bigint can_ho_id
+        varchar chi_tiet
+    }
+```
+
+### Luồng chuyển đi (`MoveOutService.moveOut`, một `@Transactional`)
+
+```mermaid
+sequenceDiagram
+    participant A as ADMIN (UI ngăn chi tiết)
+    participant API as MoveOutAdminController
+    participant S as MoveOutService
+    participant DB as MySQL
+    A->>API: GET /apartments/{id}/move-out-check
+    API->>S: check()
+    S-->>A: cư trú, xe, yêu cầu chờ, tài khoản, hóa đơn nợ
+    A->>API: POST /apartments/{id}/move-out {ngayChuyenDi, baoLuuNo, ghiChuNo}
+    API->>S: moveOut()
+    alt còn nợ và chưa xác nhận bảo lưu + ghi chú
+        S-->>A: 409 (không đổi gì)
+    else hợp lệ
+        S->>DB: chụp ten_chu_ho vào hóa đơn; tách người ghi nhận / người gửi khỏi tài khoản
+        S->>DB: kết thúc cư trú + xe; yêu cầu xe chờ → TU_CHOI (Căn hộ đã chuyển đi)
+        S->>DB: xóa tai_khoan; can_ho.trang_thai = TRONG
+        S->>DB: ghi chuyen_di + nhat_ky_kiem_toan
+        S-->>A: 201 ChuyenDiRes (hạn lưu trữ = +10 năm)
+    end
+```
+
+Ẩn danh (`MoveOutService.anonymise`) là thao tác riêng, không hoàn tác; lý do hết hạn lưu trữ bị chặn (409) trước `han_luu_tru`.
+
+### REST API bổ sung
+
+| Phương thức | Đường dẫn | Quyền | Ghi chú |
+|---|---|---|---|
+| GET | `/api/admin/apartments/{id}/move-out-check` | ADMIN | danh sách kiểm tra |
+| POST | `/api/admin/apartments/{id}/move-out` | ADMIN | `{ngayChuyenDi, baoLuuNo, ghiChuNo}` → 201 |
+| GET | `/api/admin/move-outs?canHoId=` | ADMIN | lịch sử chuyển đi |
+| POST | `/api/admin/move-outs/{id}/anonymise` | ADMIN | `{lyDo, ghiChu}` |
+| GET | `/api/admin/audit-log?canHoId=&limit=` | ADMIN | nhật ký kiểm toán |
+| GET | `/api/admin/vehicle-requests?trangThai&loai&canHoId` | ADMIN | hàng đợi duyệt |
+| POST | `/api/admin/vehicle-requests/{id}/approve` · `/reject` `{lyDo}` | ADMIN | 409 nếu đã xử lý |
+| GET | `/api/admin/vehicle-requests/{id}/file` | ADMIN | tải biểu mẫu |
+| GET/POST | `/api/resident/vehicle-requests` | RESIDENT | POST `multipart/form-data`: `loaiYeuCau`, `dangKyXeId`, `bienSo`, `loaiXe`, `hangXe`, `mauXe`, `cuDanId`, `ghiChu`, tệp `tep` |
+| POST | `/api/resident/vehicle-requests/{id}/cancel` | RESIDENT | rút lại yêu cầu đang chờ |
+| GET | `/api/resident/vehicle-requests/{id}/file` | RESIDENT | tệp của căn mình |
+| POST | `/api/resident/feedback` | RESIDENT | thêm `viTri`, `ngayXayRa`; 422 theo ô, 429 khi gửi quá nhanh |
+
+### Kiểm tra phản ánh (`FeedbackValidator`)
+
+Hàm tĩnh thuần (dễ kiểm thử bảng): trả danh sách `FieldIssue(field, code, message)`; `CommunicationService.submitFeedback` chạy theo thứ tự: validator → (tùy chọn) `FeedbackAiScreener` → giới hạn tần suất (429) → chống trùng 24 giờ (422) → lưu kèm bản chụp người gửi. Không bước nào ghi dữ liệu khi lỗi.
+
+### Frontend
+
+`api.js` nhận `FormData` và gắn `err.errors` (422); `ui.js` có `formModal` hỗ trợ ô `file`, lỗi theo ô (`showFieldErrors`/`clearFieldErrors`); `explorer.js` thêm mục “Chuyển đi / Trả căn”, “Lịch sử chuyển đi” và huy hiệu yêu cầu chờ; `vehicle-requests.js` là hàng đợi duyệt; `admin.js` chứa luồng chuyển đi/ẩn danh/duyệt; `resident.js` chứa trang Phương tiện mới và biểu mẫu phản ánh.
+
+
+---
+
 *Hết SDD. Kế hoạch và kết quả kiểm thử xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md).*
+
+## Bổ sung phiên bản 2026-12-02 (đợt 3 — hoàn thiện)
+
+**Thông báo tự động khi duyệt/từ chối yêu cầu xe.** `VehicleRequestService.approve()` và `reject()` gọi `notifyResident(...)` trong **cùng giao dịch** với việc đổi trạng thái (không có thông báo mồ côi nếu duyệt thất bại). Thông báo là một dòng `thong_bao` loại `CHUNG` (ràng buộc CHECK của V1 chỉ cho `CHUNG/THU_PHI/KHAN_CAP/SU_KIEN`, nên **không thêm loại mới và không cần migration**), gắn `can_ho_id`; `ThongBaoRepository.findForCanHo` trả các thông báo chung (`can_ho_id` rỗng) và các thông báo của đúng căn. Nội dung gồm loại yêu cầu, biển số, giờ gửi, kết quả, lý do (nếu từ chối).
+
+```mermaid
+sequenceDiagram
+    actor R as Cư dân
+    actor A as Ban quản trị
+    participant S as VehicleRequestService
+    participant DB as MySQL
+    R->>S: POST /api/resident/vehicle-requests
+    A->>S: POST /api/admin/vehicle-requests/{id}/approve | reject {lyDo}
+    S->>DB: cập nhật yeu_cau_xe (+ dang_ky_xe / het_han) + nhat_ky_kiem_toan
+    S->>DB: INSERT thong_bao (CHUNG, can_ho_id)
+    R->>S: GET /api/resident/notifications
+    S-->>R: thông báo chung + thông báo của căn mình
+```
+
+**Giao diện (đợt 3).** `ui.js` có lõi phân trang phía trình duyệt: `table(..., {pageSize: 25})` và `pagedList(items, renderItem, {pageSize: 10})` hiển thị từng đợt với “Hiện thêm” / “Hiện tất cả” (một trình nghe `click` chung cho `[data-more]`), dùng cho bảng căn hộ, hóa đơn, danh sách thông báo và phản ánh. `explorer.js` ghi `#people?canHoId=<id>` bằng `history.replaceState` khi chọn căn và xóa khi đóng ngăn chi tiết. CSS thêm khối “P6”: lưới 2 cột `minmax(0,1fr)` không tràn, thanh phân đoạn cuộn ngang, quy tắc ≤ 560 px (kiểm tra ở 400 px: không có tràn ngang ở 21 màn hình quản trị/cư dân).

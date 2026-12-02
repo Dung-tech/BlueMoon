@@ -79,7 +79,12 @@ public class PeopleAdminController {
 
     @PostMapping("/accounts")
     @ResponseStatus(HttpStatus.CREATED)
-    public TaiKhoanRes createAccount(@Valid @RequestBody TaiKhoanRequest req) {
+    public CapTaiKhoanKetQua createAccount(@Valid @RequestBody CapTaiKhoanRequest req) {
         return service.createResidentAccount(req);
+    }
+
+    @PostMapping("/accounts/{id}/reset-password")
+    public CapTaiKhoanKetQua resetPassword(@PathVariable Long id) {
+        return service.resetAccountPassword(id);
     }
 }

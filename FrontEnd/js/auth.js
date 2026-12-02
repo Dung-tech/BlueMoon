@@ -8,6 +8,7 @@ export async function login(username, password) {
 }
 
 export function homeFor(user) {
+  if (user && user.mustChangePassword) return 'change-password.html';
   return user && user.role === 'ADMIN' ? 'admin.html' : 'resident.html';
 }
 
@@ -16,6 +17,10 @@ export function requireRole(...roles) {
   const user = session.user();
   if (!session.token() || !user) {
     location.replace('login.html');
+    return null;
+  }
+  if (user.mustChangePassword) {
+    location.replace('change-password.html');
     return null;
   }
   if (roles.length && !roles.includes(user.role)) {

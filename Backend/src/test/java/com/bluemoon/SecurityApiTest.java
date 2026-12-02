@@ -88,14 +88,16 @@ class SecurityApiTest {
 
     @Test
     void residentIsForbiddenFromAdminButSeesOwnData() throws Exception {
-        String t = login("cu_dan1", "Cudan@123");
+        String t = login("1205", "Cudan@123");
         mvc.perform(get("/api/admin/apartments").header("Authorization", "Bearer " + t))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
         mvc.perform(get("/api/resident/invoices").header("Authorization", "Bearer " + t))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", not(empty())))
-                .andExpect(jsonPath("$[*].soCan", everyItem(is("1205"))));
+                .andExpect(jsonPath("$[*].soCan", everyItem(is("1205"))))
+                .andExpect(jsonPath("$[0].chiTiet", not(empty())))
+                .andExpect(jsonPath("$[*].chiTiet[*].loai", everyItem(notNullValue())));
         mvc.perform(get("/api/resident/apartment").header("Authorization", "Bearer " + t))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.canHo.soCan").value("1205"));
         mvc.perform(get("/api/resident/vehicles").header("Authorization", "Bearer " + t))
@@ -117,17 +119,17 @@ class SecurityApiTest {
             }
         }
         assertThat(otherId).isNotNull();
-        String t = login("cu_dan1", "Cudan@123");
+        String t = login("1205", "Cudan@123");
         mvc.perform(get("/api/resident/invoices/" + otherId).header("Authorization", "Bearer " + t))
                 .andExpect(status().isForbidden());
     }
 
     @Test
     void residentCanSubmitFeedback() throws Exception {
-        String t = login("cu_dan2", "Cudan@123");
+        String t = login("603", "Cudan@123");
         mvc.perform(post("/api/resident/feedback").header("Authorization", "Bearer " + t)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tieuDe\":\"Vòi nước rò rỉ\",\"noiDung\":\"Vòi nước khu vực hành lang bị rò rỉ\",\"danhMuc\":\"KY_THUAT\"}"))
+                        .content("{\"tieuDe\":\"Vòi nước rò rỉ\",\"noiDung\":\"Vòi nước khu vực hành lang bị rò rỉ\",\"danhMuc\":\"KY_THUAT\",\"viTri\":\"HANH_LANG\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.trangThai").value("MOI"));
     }

@@ -37,11 +37,11 @@ class AuthAndPeopleServiceTest {
 
     @Test
     void changePasswordRequiresCurrentPassword() {
-        Long id = taiKhoanRepo.findByTenDangNhap("cu_dan2").orElseThrow().getId();
+        Long id = taiKhoanRepo.findByTenDangNhap("603").orElseThrow().getId();
         assertThatThrownBy(() -> auth.changePassword(id, new ChangePasswordRequest("wrong", "NewPass@123")))
                 .isInstanceOf(ApiException.class);
         auth.changePassword(id, new ChangePasswordRequest("Cudan@123", "NewPass@123"));
-        assertThat(auth.login(new LoginRequest("cu_dan2", "NewPass@123")).token()).isNotBlank();
+        assertThat(auth.login(new LoginRequest("603", "NewPass@123")).token()).isNotBlank();
     }
 
     @Test

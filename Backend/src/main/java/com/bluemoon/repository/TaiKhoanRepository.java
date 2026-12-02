@@ -15,4 +15,10 @@ public interface TaiKhoanRepository extends JpaRepository<TaiKhoan, Long> {
     Optional<TaiKhoan> findByTenDangNhap(String tenDangNhap);
 
     boolean existsByTenDangNhap(String tenDangNhap);
+
+    boolean existsByCanHoId(Long canHoId);
+
+    boolean existsByCuDanId(Long cuDanId);
+
+    Optional<TaiKhoan> findByCanHoId(Long canHoId);
 }

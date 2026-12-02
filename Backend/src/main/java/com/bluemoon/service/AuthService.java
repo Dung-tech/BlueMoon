@@ -67,5 +67,6 @@ public class AuthService {
             throw ApiException.badRequest("Mật khẩu mới phải khác mật khẩu cũ");
         }
         tk.setMatKhauHash(passwordEncoder.encode(req.newPassword()));
+        tk.setMustChangePassword(false);
     }
 }

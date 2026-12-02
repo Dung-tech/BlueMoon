@@ -4,7 +4,7 @@ Tài liệu này là bộ hồ sơ **Kỹ thuật phần mềm (IT4082 / IT3180)
 
 | Thành phần đã triển khai | Công nghệ thực tế |
 |---|---|
-| Backend | Java 17 · Spring Boot 3.5.16 · Spring Security + JWT · Spring Data JPA · Flyway · springdoc-openapi 2.8.17 · Apache POI 5.4.1 |
+| Backend | Java 25 LTS · Spring Boot 3.5.16 · Spring Security + JWT · Spring Data JPA · Flyway · springdoc-openapi 2.8.17 · Apache POI 5.4.1 |
 | Cơ sở dữ liệu | MySQL 8.0 (utf8mb4, 13 bảng, thời điểm lưu UTC), Hibernate `ddl-auto=validate` |
 | Frontend | HTML5 · CSS3 · JavaScript ES6 thuần (không React/Node), Nginx 1.27 |
 | Triển khai / kiểm thử | Docker Compose (3 container) · JUnit 5 + MockMvc (H2 chế độ MySQL) · GitHub Actions CI |
@@ -19,9 +19,9 @@ Tài liệu này là bộ hồ sơ **Kỹ thuật phần mềm (IT4082 / IT3180)
 |---:|---|---|---|
 | 1 | **SRS** — Software Requirements Specification (IEEE 830) | Phạm vi, tác nhân, biểu phí, yêu cầu chức năng V1+V2, NFR, Use Case (Mermaid), đặc tả Use Case, ma trận truy vết (RTM) | [01-SRS.md](01-SRS.md) |
 | 2 | **SDD** — Software Design Document | Kiến trúc 3 lớp, sơ đồ triển khai Docker, ERD 13 bảng, Class Diagram, 3 Sequence Diagram, Activity thu phí tháng, bảng REST API, cấu trúc Frontend | [02-SDD.md](02-SDD.md) |
-| 3 | **Test Plan & Test Report** | Kế hoạch kiểm thử, 37 test JUnit 5 (6 lớp, 37/37 PASS), Smoke Test Docker Desktop HH315, ma trận phủ yêu cầu | [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md) |
+| 3 | **Test Plan & Test Report** | Kế hoạch kiểm thử, 90 test JUnit 5 (12 lớp, 90/90 PASS), Smoke Test Docker Desktop HH315, ma trận phủ yêu cầu | [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md) |
 | 4 | **Quy trình nhóm & kịch bản Demo** | Branching, PR, cổng CI, quy ước commit, bảo mật `.env`, xoay secret cũ trên `main`, kịch bản demo 10 phút | [04-Team-Workflow-and-Demo.md](04-Team-Workflow-and-Demo.md) |
-| 5 | **CI** — GitHub Actions | Job `backend-test` (`mvn -B test`, JDK 17 Temurin) và job `docker-validate` (`docker compose --env-file .env.example config`) | [../.github/workflows/ci.yml](../.github/workflows/ci.yml) |
+| 5 | **CI** — GitHub Actions | Job `backend-test` (`mvn -B test`, JDK 25 Temurin) và job `docker-validate` (`docker compose --env-file .env.example config`) | [../.github/workflows/ci.yml](../.github/workflows/ci.yml) |
 
 Hướng dẫn chạy hệ thống, tài khoản demo và lược đồ thư mục nằm ở [README gốc](../README.md).
 
@@ -58,7 +58,7 @@ Dùng danh sách này trước buổi bảo vệ (tuần 14–17 theo đề cư�
 
 - [ ] Docker Desktop đang chạy; `docker compose up --build -d` rồi `docker compose ps` thấy `bluemoon-mysql`, `bluemoon-backend`, `bluemoon-frontend` đều `healthy`.
 - [ ] Mở được [http://localhost:3000](http://localhost:3000) và [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html).
-- [ ] Đăng nhập `admin` / `Admin@123` và `cu_dan1` / `Cudan@123` (căn 1205) thành công.
+- [ ] Đăng nhập `admin` / `Admin@123` và cư dân `1205` / `Cudan@123` (tên đăng nhập = số căn) thành công.
 - [ ] Trang Tổng quan hiện số liệu thật (không phải số giả): 214 căn, cư dân, hóa đơn, tỷ lệ thu.
 - [ ] Phân quyền: cư dân không vào được `/api/admin/**` (HTTP 403); thiếu token trả 401.
 
@@ -66,7 +66,7 @@ Dùng danh sách này trước buổi bảo vệ (tuần 14–17 theo đề cư�
 
 - [ ] SRS có Use Case + đặc tả + RTM, khớp chức năng V1 và V2 đang chạy.
 - [ ] SDD có kiến trúc, triển khai Docker, ERD 13 bảng, Class, Sequence (đăng nhập, lập hóa đơn, thanh toán), Activity thu phí tháng, bảng API.
-- [ ] Test Plan & Report kèm minh chứng 37/37 JUnit PASS và bảng Smoke Test.
+- [ ] Test Plan & Report kèm minh chứng 90/90 JUnit PASS và bảng Smoke Test.
 - [ ] Kịch bản demo 10 phút đã diễn thử ít nhất một lần (đúng URL và tài khoản trong tài liệu).
 
 ### Quy trình & bảo mật

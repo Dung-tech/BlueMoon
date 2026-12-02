@@ -9,6 +9,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -32,6 +33,20 @@ public class GlobalExceptionHandler {
         m.put("message", message);
         m.put("path", path);
         return m;
+    }
+
+    @ExceptionHandler(ValidationApiException.class)
+    public ResponseEntity<Map<String, Object>> handleFieldErrors(ValidationApiException ex, HttpServletRequest req) {
+        Map<String, Object> m = body(ex.getStatus(), ex.getMessage(), req.getRequestURI());
+        m.put("errors", ex.getErrors());
+        return ResponseEntity.status(ex.getStatus()).body(m);
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest req) {
+        ValidationApiException v = new ValidationApiException(java.util.List.of(
+                new com.bluemoon.dto.FieldIssue("tep", "FILE_TOO_LARGE", "Tệp quá lớn (tối đa 2 MB)")));
+        return handleFieldErrors(v, req);
     }
 
     @ExceptionHandler(ApiException.class)
