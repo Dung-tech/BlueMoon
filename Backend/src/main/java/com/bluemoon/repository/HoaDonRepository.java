@@ -14,6 +14,8 @@ public interface HoaDonRepository extends JpaRepository<HoaDon, Long> {
 
     boolean existsByCanHoIdAndDotThuId(Long canHoId, Long dotThuId);
 
+    java.util.Optional<HoaDon> findByCanHoIdAndDotThuId(Long canHoId, Long dotThuId);
+
     @Query("select h from HoaDon h join fetch h.canHo join fetch h.dotThu where (:dotThuId is null or h.dotThu.id = :dotThuId) and (:trangThai is null or h.trangThai = :trangThai) and (:canHoId is null or h.canHo.id = :canHoId) order by h.dotThu.tuNgay desc, h.canHo.soCan asc")
     List<HoaDon> search(@Param("dotThuId") Long dotThuId, @Param("trangThai") HoaDon.TrangThai trangThai, @Param("canHoId") Long canHoId);
 

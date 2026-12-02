@@ -1,5 +1,6 @@
 package com.bluemoon.web.resident;
 
+import com.bluemoon.dto.Requests.DongGopRequest;
 import com.bluemoon.dto.Requests.PhanAnhRequest;
 import com.bluemoon.dto.Responses.*;
 import com.bluemoon.exception.ApiException;
@@ -24,9 +25,11 @@ public class ResidentController {
     private final BillingService billing;
     private final VehicleService vehicles;
     private final CommunicationService comms;
+    private final NoiQuyService rules;
 
     public ResidentController(ResidentPortalService portal, BillingService billing, VehicleService vehicles,
-                              CommunicationService comms) {
+                              CommunicationService comms, NoiQuyService rules) {
+        this.rules = rules;
         this.portal = portal;
         this.billing = billing;
         this.vehicles = vehicles;
@@ -50,6 +53,28 @@ public class ResidentController {
             throw new ApiException(HttpStatus.FORBIDDEN, "Hóa đơn không thuộc căn hộ của bạn");
         }
         return h;
+    }
+
+    @GetMapping("/funds")
+    public List<QuyRes> funds() {
+        return billing.openFunds(portal.myCanHoId(CurrentUser.get()));
+    }
+
+    @GetMapping("/funds/{dotThuId}/contributions")
+    public List<ThanhToanRes> contributions(@PathVariable Long dotThuId) {
+        return billing.contributions(dotThuId, portal.myCanHoId(CurrentUser.get()));
+    }
+
+    @PostMapping("/funds/{dotThuId}/contribute")
+    @ResponseStatus(HttpStatus.CREATED)
+    public DongGopKetQua contribute(@PathVariable Long dotThuId, @Valid @RequestBody DongGopRequest req) {
+        AppUser u = CurrentUser.get();
+        return billing.contribute(dotThuId, portal.myCanHoId(u), req, u.id());
+    }
+
+    @GetMapping("/rules")
+    public List<NoiQuyRes> rules() {
+        return rules.listActive();
     }
 
     @GetMapping("/payments")

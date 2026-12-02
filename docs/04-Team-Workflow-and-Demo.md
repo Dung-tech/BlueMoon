@@ -42,7 +42,7 @@ Nhánh `feat/rebuild-clean` đã chứa bản Spring Boot 3 + MySQL 8 + HTML/JS 
    - `push` lên `main` hoặc `feat/**`
    - `pull_request` vào `main`
 4. Hai job phải xanh mới được merge:
-   - **`backend-test`:** `ubuntu-latest`, `actions/checkout@v4`, `actions/setup-java@v4` (Temurin 17, cache Maven), `mvn -B test` trong thư mục `Backend/`, tải Surefire XML lên artifact (`if: always()`).
+   - **`backend-test`:** `ubuntu-latest`, `actions/checkout@v4`, `actions/setup-java@v4` (Temurin 25 LTS, cache Maven), `mvn -B test` trong thư mục `Backend/`, tải Surefire XML lên artifact (`if: always()`).
    - **`docker-validate`:** `docker compose --env-file .env.example config --quiet`, kiểm tra Dockerfile Backend/FrontEnd và cú pháp `FrontEnd/nginx.conf` (`nginx -t` trong image `nginx:1.27-alpine`).
 5. Ít nhất một thành viên khác review (đặc biệt các chỗ đụng thanh toán, phân quyền, migration Flyway).
 6. Merge (squash hoặc merge commit — thống nhất một kiểu trong nhóm). Xóa nhánh feature trên origin sau khi merge.
@@ -92,8 +92,8 @@ Diễn thử đủ một lượt trước buổi bảo vệ. Máy demo cần Doc
 | Health | [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health) · `/api/health` |
 | MySQL (nếu GV hỏi) | `localhost:3307` |
 | Ban quản trị | `admin` / `Admin@123` |
-| Cư dân (căn **1205**) | `cu_dan1` / `Cudan@123` |
-| Cư dân thứ hai | `cu_dan2` / `Cudan@123` |
+| Cư dân (căn **1205**) | `1205` / `Cudan@123` (tên đăng nhập = số căn) |
+| Cư dân thứ hai (căn **603**) | `603` / `Cudan@123` |
 
 Nếu dữ liệu đã bị sửa (ví dụ hóa đơn `HD-DG-NGHEO-2026-1007` đã `DA_NOP` vì lần Smoke Test 30/11/2026), reset trước buổi demo:
 
@@ -115,9 +115,9 @@ docker compose up -d
 | **4:00–5:30** | **Khoản thu & Đợt thu:** chỉ đúng biểu phí đề bài (5.000 đ/m² dịch vụ, 7.000 đ/m² quản lý, xe máy 70.000, ô tô 1.200.000, điện 3.500, nước 15.000, internet 200.000, quỹ vì người nghèo tự nguyện). **Hóa đơn & Thanh toán:** mở một hóa đơn `CHUA_NOP` (tránh hóa đơn đã nộp hết). Ghi nhận nộp một phần → trạng thái `Nộp một phần`; nộp nốt → `Đã nộp`. | V1 thu phí + chuyển trạng thái thật. |
 | **5:30–6:30** | **Phương tiện & Tiện ích:** căn 1205 có **2 xe máy + 1 ô tô**. Nói khi lập hóa đơn tháng, phí xe và chỉ số điện/nước/internet được cộng tự động (V2). Có thể mở Swagger `POST /api/admin/invoices/generate` và giải thích tính idempotent (gọi lại không nhân đôi hóa đơn). | V2 không phải stub. |
 | **6:30–7:15** | Bấm xuất **Excel** hóa đơn và thanh toán (tải `hoa-don.xlsx`, `thanh-toan.xlsx`), mở nhanh file trên máy. | File OOXML thật, không phải nút chết. |
-| **7:15–8:15** | Đăng xuất, đăng nhập `cu_dan1` / `Cudan@123`. Bốn màn: căn 1205, hóa đơn của đúng căn, 3 xe, thông báo + gửi phản ánh. | Cổng cư dân đủ dùng. |
-| **8:15–9:15** | Mở Swagger, Authorize bằng JWT admin (hoặc chỉ gọi không token): `GET /api/admin/apartments` không token → 401; với token `cu_dan1` → **403**; `/api/resident/invoices` → 200. | RBAC rõ, đúng NFR. |
-| **9:15–10:00** | Chốt: 13 bảng Flyway `validate`, 37/37 JUnit, CI GitHub Actions, hồ sơ SRS/SDD/Test trong `docs/`. Trả lời câu hỏi. Nếu còn 30 giây: chỉ ERD hoặc Sequence thanh toán trong SDD (GitHub preview). | Hồ sơ KTPM + code + test là một bộ. |
+| **7:15–8:15** | Đăng xuất, đăng nhập `1205` / `Cudan@123`. Bốn màn: căn 1205, hóa đơn của đúng căn, 3 xe, thông báo + gửi phản ánh. | Cổng cư dân đủ dùng. |
+| **8:15–9:15** | Mở Swagger, Authorize bằng JWT admin (hoặc chỉ gọi không token): `GET /api/admin/apartments` không token → 401; với token cư dân `1205` → **403**; `/api/resident/invoices` → 200. | RBAC rõ, đúng NFR. |
+| **9:15–10:00** | Chốt: 13 bảng Flyway `validate`, 46/46 JUnit, CI GitHub Actions, hồ sơ SRS/SDD/Test trong `docs/`. Trả lời câu hỏi. Nếu còn 30 giây: chỉ ERD hoặc Sequence thanh toán trong SDD (GitHub preview). | Hồ sơ KTPM + code + test là một bộ. |
 
 ### 2.3 Việc nên tránh lúc demo
 

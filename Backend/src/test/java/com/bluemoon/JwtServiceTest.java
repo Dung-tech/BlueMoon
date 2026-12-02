@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** Kiểm thử JWT / JWT unit tests. */
 class JwtServiceTest {
     private final JwtService jwt = new JwtService("unit-test-secret-key-that-is-long-enough-123", 60_000);
-    private final AppUser user = new AppUser(1L, "admin", "x", "ADMIN", null, true);
+    private final AppUser user = new AppUser(1L, "admin", "x", "ADMIN", null, null, true, false);
 
     @Test
     void generateAndValidate() {

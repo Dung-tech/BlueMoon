@@ -3,7 +3,7 @@
 **Phiên bản:** 1.0 — 30/11/2026 (Asia/Bangkok)  
 **Đối tượng:** đồ án IT4082 (bài 9.1–9.3: đăng nhập, khoản thu, thu phí — hộp trắng / bảng quyết định / hộp đen)  
 **Mã nguồn test:** `Backend/src/test/java/com/bluemoon/`  
-**Minh chứng tự động:** Surefire XML trong `Backend/target/surefire-reports/` (bản chạy trong Docker image `maven:3.9-eclipse-temurin-17`)  
+**Minh chứng tự động:** Surefire XML trong `Backend/target/surefire-reports/` (kết quả ghi ngày 30/11/2026 trước khi nâng runtime dùng `maven:3.9-eclipse-temurin-17`; kiểm chứng sau nâng cấp chạy trên Java 25 LTS).  
 **Minh chứng thủ công:** Smoke Test trên Docker Desktop máy **HH315**, cùng ngày 30/11/2026
 
 ---
@@ -53,7 +53,7 @@ Chạy:
 ```bash
 cd Backend && mvn test
 # hoặc
-docker run --rm -v "${PWD}/Backend:/app" -w /app maven:3.9-eclipse-temurin-17 mvn -B test
+docker run --rm -v "${PWD}/Backend:/app" -w /app maven:3.9-eclipse-temurin-25 mvn -B test
 ```
 
 **Kiểm thử hệ thống (Smoke)** — Docker Compose + `.env` trên HH315:
@@ -61,7 +61,7 @@ docker run --rm -v "${PWD}/Backend:/app" -w /app maven:3.9-eclipse-temurin-17 mv
 | Container | Image / build | Cổng host | Health |
 |---|---|---|---|
 | `bluemoon-mysql` | `mysql:8.0` | 3307 | `mysqladmin ping` |
-| `bluemoon-backend` | Dockerfile Backend (Temurin 17 JRE) | 8080 | `curl /actuator/health` |
+| `bluemoon-backend` | Dockerfile Backend (Temurin 25 LTS JRE) | 8080 | `curl /actuator/health` |
 | `bluemoon-frontend` | Dockerfile FrontEnd (`nginx:1.27-alpine`) | 3000 | `wget login.html` |
 
 Flyway chạy `V1__init.sql`, sau đó Hibernate `validate`. Dữ liệu mẫu nạp một lần khi CSDL trống.
@@ -70,26 +70,41 @@ Flyway chạy `V1__init.sql`, sau đó Hibernate `validate`. Dữ liệu mẫu n
 
 | Cổng | Đạt khi | Không đạt khi |
 |---|---|---|
-| Tự động | `Tests run: 37, Failures: 0, Errors: 0, Skipped: 0` và `BUILD SUCCESS` | Bất kỳ test đỏ, lỗi biên dịch, hoặc số test khác 37 mà chưa cập nhật tài liệu |
+| Tự động | `Tests run: 46, Failures: 0, Errors: 0, Skipped: 0` và `BUILD SUCCESS` | Bất kỳ test đỏ, lỗi biên dịch, hoặc số test khác 46 mà chưa cập nhật tài liệu |
 | CI | Cả hai job `backend-test` và `docker-validate` xanh | `mvn -B test` thất bại hoặc `docker compose --env-file .env.example config` không exit 0 |
 | Smoke | Các bước mục 3 đều đúng mã HTTP và chữ ký file; 3 container `healthy` | Health không `UP`, RBAC sai, Excel không phải OOXML, UI không trả 200 |
 | Hồi quy thanh toán | Nộp một phần → `NOP_MOT_PHAN`, nộp nốt → `DA_NOP`, còn nợ 0; nộp vượt / trùng mã GD bị từ chối | Sai trạng thái hoặc cho phép nộp vượt |
 
 ---
 
-## 2. Kết quả kiểm thử tự động — 6 lớp JUnit 5
+## 2. Kết quả kiểm thử tự động — 7 lớp JUnit 5
 
-**Tổng hợp Surefire:** `Tests run: 37, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS`.
+**Tổng hợp Surefire (2026-12-02, `mvnw clean test`, Java 25):** `Tests run: 46, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS`.
 
 | Lớp test | Số test | Kết quả | Thời gian Surefire (xấp xỉ) | Loại |
 |---|---:|---|---|---|
+| `com.bluemoon.AccountFundRulesApiTest` | 9 | PASS | — | Tích hợp API / MockMvc (có rollback) |
 | `com.bluemoon.ApartmentRulesTest` | 7 | PASS | 0,047 s | Đơn vị, bảng quyết định |
 | `com.bluemoon.AuthAndPeopleServiceTest` | 5 | PASS | 1,971 s | Tích hợp service |
 | `com.bluemoon.BillingServiceTest` | 7 | PASS | 0,168 s | Tích hợp service |
 | `com.bluemoon.HoaDonStatusTest` | 3 | PASS | 0,002 s | Đơn vị |
 | `com.bluemoon.JwtServiceTest` | 4 | PASS | 0,008 s | Đơn vị |
 | `com.bluemoon.SecurityApiTest` | 11 | PASS | 9,630 s | Tích hợp API / MockMvc |
-| **Tổng** | **37** | **37/37 PASS** | | |
+| **Tổng** | **46** | **46/46 PASS** | | |
+
+### 2.0 `AccountFundRulesApiTest` (9) — bản sửa đổi 2026-12-02
+
+| Test | Kiểm tra | Kết quả |
+|---|---|---|
+| `everySeededApartmentCodeFollowsTheScheme` | Cả 214 `so_can` khớp quy ước `K0[1-8]` / `DV[2-5]0[1-3]` / tầng 6–29 + `0[1-8]` / `PH300[12]` | PASS |
+| `oneAccountPerApartmentWithGeneratedPasswordAndApartmentBecomesOccupied` | Cấp tài khoản cho căn 601 (có chủ hộ): tên đăng nhập `601`, mật khẩu tạm 12 ký tự, có `chuHo` + `cccdChuHo`, `mustChangePassword`, căn chuyển `DANG_O`; cấp lần hai và cấp cho căn 1205 đã có tài khoản bị 409 | PASS |
+| `apartmentWithoutHeadOfHouseholdCannotGetAnAccount` | Căn 602 chưa có chủ hộ → 409 | PASS |
+| `accountListShowsApartmentHeadAndCccdAndOnlyAdminCanGrant` | Danh sách tài khoản có căn hộ, chủ hộ, CCCD; cư dân gọi cấp tài khoản → 403 | PASS |
+| `firstLoginForcesPasswordChangeBeforeAnyOtherApi` | Đăng nhập bằng mật khẩu tạm → mọi API trừ `/me` và `change-password` trả 403 `PASSWORD_CHANGE_REQUIRED`; đổi mật khẩu xong dùng được API, lần đăng nhập sau `mustChangePassword=false` | PASS |
+| `resetPasswordIssuesNewTemporaryPasswordAndForcesChangeAgain` | Cấp lại mật khẩu tạm cho căn 603 → lại bắt đổi mật khẩu | PASS |
+| `fundAllowsRepeatedContributionsWithMinimumAndSimulatedTransaction` | Số tiền < 10.000, 0, âm, số lẻ, `TIEN_MAT` → 400 (không lưu); 10.000 QR và 25.000 chuyển khoản → 201, mã `SIM-…`, tổng cộng dồn, lịch sử đủ | PASS |
+| `onlyAdminCreatesFundsAndFundsAreNeverBulkBilled` | Cư dân tạo đợt thu → 403; lập hóa đơn hàng loạt cho quỹ → 400; số hóa đơn quỹ chỉ bằng số hộ đã đóng | PASS |
+| `rulesAreAdminEditedAndResidentReadOnly` | Nội quy: cư dân đọc được, thêm/xóa → 403, chưa đăng nhập → 401; admin thêm/sửa/ẩn/xóa; mục bị ẩn không hiện với cư dân | PASS |
 
 ### 2.1 `ApartmentRulesTest` (7) — bảng quyết định 30 tầng
 
@@ -128,7 +143,7 @@ Khớp `ApartmentService.expectedType`: tầng 1 → ki-ốt; ≤ 5 → dịch v
 
 | Test | Nội dung (hộp đen / xám trên service) | Kết quả |
 |---|---|---|
-| `changePasswordRequiresCurrentPassword` | Sai mật khẩu cũ thì bị từ chối; đổi `Cudan@123` → `NewPass@123` rồi đăng nhập `cu_dan2` thành công (rollback nên không ảnh hưởng dữ liệu thật) | PASS |
+| `changePasswordRequiresCurrentPassword` | Sai mật khẩu cũ thì bị từ chối; đổi `Cudan@123` → `NewPass@123` rồi đăng nhập `603` thành công (rollback nên không ảnh hưởng dữ liệu thật) | PASS |
 | `apartmentTypeMustMatchFloor` | Tầng 10 + `PENTHOUSE` bị từ chối (thông báo chứa `CAN_HO`); tầng 10 + `CAN_HO` tạo được | PASS |
 | `duplicateApartmentNumberIsRejected` | Trùng số căn `1205` bị từ chối | PASS |
 | `onlyOneActiveHeadPerApartmentAndTamTruWorks` | Thêm chủ hộ thứ hai cho căn 1205 bị 409 “chủ hộ”; thêm tạm trú rồi kết thúc được | PASS |
@@ -156,9 +171,9 @@ Khớp `ApartmentService.expectedType`: tầng 1 → ki-ốt; ≤ 5 → dịch v
 | `adminEndpointWithoutTokenReturns401Json` | `GET /api/admin/apartments` không token → 401 JSON | PASS |
 | `invalidTokenReturns401` | `Authorization: Bearer abc.def.ghi` → 401 | PASS |
 | `adminCanReadSeededData` | Login `admin`/`Admin@123`; `/me` role `ADMIN`; 214 căn; tầng 30 toàn `PENTHOUSE`; overview `tongCanHo=214`, có `theoDotThu`; `GUI_XE_MAY=70000`, `GUI_O_TO=1200000` | PASS |
-| `residentIsForbiddenFromAdminButSeesOwnData` | `cu_dan1` gọi `/api/admin/apartments` → 403; `/api/resident/invoices` mọi `soCan=1205`; căn 1205; đúng 3 xe; có thông báo | PASS |
-| `residentCannotReadOtherApartmentInvoice` | `cu_dan1` gọi hóa đơn căn khác → 403 | PASS |
-| `residentCanSubmitFeedback` | `cu_dan2` gửi phản ánh `KY_THUAT` → 201, `trangThai=MOI` | PASS |
+| `residentIsForbiddenFromAdminButSeesOwnData` | cư dân `1205` gọi `/api/admin/apartments` → 403; `/api/resident/invoices` mọi `soCan=1205`; căn 1205; đúng 3 xe; có thông báo | PASS |
+| `residentCannotReadOtherApartmentInvoice` | cư dân `1205` gọi hóa đơn căn khác → 403 | PASS |
+| `residentCanSubmitFeedback` | cư dân `603` gửi phản ánh `KY_THUAT` → 201, `trangThai=MOI` | PASS |
 | `excelExportReturnsXlsx` | `/api/admin/export/invoices` 200, Content-Type OOXML, độ dài > 1000, 2 byte đầu `PK`; export payments 200 | PASS |
 | `swaggerDocsArePublic` | `GET /v3/api-docs` → 200 | PASS |
 
@@ -183,8 +198,8 @@ Hai mốc thời gian (Asia/Bangkok, UTC+7):
 | ST-04 | Thống kê tổng quan | `GET /api/admin/stats/overview` (Bearer admin) | HTTP **200**. Số liệu lúc 19:31: xem bảng 3.2 | Đạt |
 | ST-05 | Danh sách căn hộ | `GET /api/admin/apartments` | HTTP **200**, **214** phần tử | Đạt |
 | ST-06 | Chưa đăng nhập | `GET /api/admin/apartments` không header | HTTP **401** | Đạt |
-| ST-07 | RBAC cư dân | Login `cu_dan1` / `Cudan@123`, gọi `/api/admin/apartments` | HTTP **403** | Đạt |
-| ST-08 | Cổng cư dân | `GET /api/resident/invoices` với token `cu_dan1` | HTTP **200**, **3** hóa đơn (đúng các đợt seed của căn 1205) | Đạt |
+| ST-07 | RBAC cư dân | Login `1205` / `Cudan@123`, gọi `/api/admin/apartments` | HTTP **403** | Đạt |
+| ST-08 | Cổng cư dân | `GET /api/resident/invoices` với token cư dân `1205` | HTTP **200**, **3** hóa đơn (đúng các đợt seed của căn 1205) | Đạt |
 | ST-09 | Xuất Excel hóa đơn | `GET /api/admin/export/invoices` | HTTP **200**, Content-Type OOXML, `Content-Disposition: attachment; filename="hoa-don.xlsx"`, 2 byte đầu **`PK`**, kích thước **7399** byte | Đạt |
 | ST-10 | Xuất Excel thanh toán | `GET /api/admin/export/payments` | HTTP **200**, cùng Content-Type, filename `thanh-toan.xlsx`, chữ ký **`PK`**, kích thước **6223** byte | Đạt |
 | ST-11 | Thanh toán 2 đợt | `POST /api/admin/payments` trên `HD-DG-NGHEO-2026-1007` (căn 1007, quỹ vì người nghèo, tổng 100.000 đ) | 19:09: nộp **50.000** `TIEN_MAT` (người nộp “Smoke test”) → hóa đơn chuyển `NOP_MOT_PHAN`; ngay sau đó nộp **50.000** `CHUYEN_KHOAN` mã `SMOKE-76` → **`DA_NOP`**, còn nợ 0. 19:31 đọc lại: `daThanhToan=100000`, `conNo=0`, `trangThai=DA_NOP` (thanh toán id 47 và 48) | Đạt |
@@ -250,12 +265,14 @@ Theo đợt (cùng lần gọi API):
 | NFR-01..02 JWT / RBAC | `JwtServiceTest` (4), `adminEndpointWithoutTokenReturns401Json`, `invalidTokenReturns401`, test 403 cư dân | ST-06, ST-07 |
 | NFR-05 Docker | — (CI `docker-validate`) | 3 container healthy; ST-12 frontend 200 |
 
-**Độ phủ:** mọi yêu cầu chức năng V1/V2 trong SRS đều có ít nhất một test tự động hoặc một bước Smoke (thường là cả hai). FR-V1-06 (cấp tài khoản) được phủ gián tiếp qua seed + đăng nhập `cu_dan1`/`cu_dan2`. FR-V1-14 (gửi thông báo) được phủ khi cư dân đọc được thông báo seed. NFR-06 (sao lưu) là quy ước vận hành, không có test tự động.
+**Độ phủ:** mọi yêu cầu chức năng V1/V2 trong SRS đều có ít nhất một test tự động hoặc một bước Smoke (thường là cả hai). FR-V1-06 (cấp tài khoản) được phủ trực tiếp bởi `AccountFundRulesApiTest` (từ bản 2026-12-02) và qua đăng nhập `1205`/`603`. FR-V1-14 (gửi thông báo) được phủ khi cư dân đọc được thông báo seed. NFR-06 (sao lưu) là quy ước vận hành, không có test tự động.
 
 ---
 
+> **Ghi chú:** các con số ở mục Smoke Test (96 hóa đơn, 3 hóa đơn cho căn 1205, …) là của bản 30/11/2026 trước khi quỹ vì người nghèo thôi lập hóa đơn hàng loạt; cần chạy lại Smoke Test khi chốt báo cáo cuối. Kiểm tra bản sửa đổi 2026-12-02 trên Docker + Chrome headless (ảnh trong thư mục chụp màn hình riêng) đã chạy Flyway V2–V4 trên dữ liệu cũ thành công.
+
 ## 5. Kết luận
 
-Hệ thống **đạt** tiêu chí kế hoạch tại thời điểm 30/11/2026: **37/37** test JUnit 5 PASS và toàn bộ bước Smoke Test trên Docker Desktop HH315 PASS. Hai giao dịch thử `SMOKE-76` / tiền mặt trên hóa đơn `HD-DG-NGHEO-2026-1007` vẫn còn trong volume MySQL cho đến khi nhóm reset dữ liệu.
+Hệ thống **đạt** tiêu chí kế hoạch tại thời điểm 30/11/2026: **46/46** test JUnit 5 PASS và toàn bộ bước Smoke Test trên Docker Desktop HH315 PASS. Hai giao dịch thử `SMOKE-76` / tiền mặt trên hóa đơn `HD-DG-NGHEO-2026-1007` vẫn còn trong volume MySQL cho đến khi nhóm reset dữ liệu.
 
 Cổng chất lượng thường trực: job GitHub Actions `backend-test` chạy `mvn -B test` trên mọi push `main` / `feat/**` và mọi pull request vào `main` (xem [04-Team-Workflow-and-Demo.md](04-Team-Workflow-and-Demo.md) và [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).

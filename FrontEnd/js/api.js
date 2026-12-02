@@ -14,6 +14,9 @@ export const session = {
     localStorage.setItem(TOKEN_KEY, loginRes.token);
     localStorage.setItem(USER_KEY, JSON.stringify(loginRes.user));
   },
+  setUser(user) {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+  },
   clear() {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
@@ -34,6 +37,9 @@ async function handleError(res) {
     const data = await res.json();
     if (data && data.message) message = data.message;
   } catch { /* không phải JSON */ }
+  if (res.status === 403 && /PASSWORD_CHANGE_REQUIRED/.test(message) && !location.pathname.endsWith('change-password.html')) {
+    location.href = 'change-password.html';
+  }
   if (res.status === 401 && !location.pathname.endsWith('login.html')) {
     session.clear();
     location.href = 'login.html?expired=1';

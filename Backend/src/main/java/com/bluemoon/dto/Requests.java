@@ -116,8 +116,16 @@ public final class Requests {
                                        @Size(max = 4000) String phanHoi) {
     }
 
-    public record TaiKhoanRequest(@NotBlank @Size(min = 3, max = 50) String tenDangNhap,
-                                  @NotBlank @Size(min = 8, max = 100) String matKhau,
-                                  @NotNull Long cuDanId) {
+    /** Cấp tài khoản theo căn hộ: tên đăng nhập = số căn, mật khẩu do hệ thống sinh / account grant per apartment. */
+    public record CapTaiKhoanRequest(@NotNull Long canHoId) {
+    }
+
+    public record NoiQuyRequest(@NotBlank @Size(max = 200) String tieuDe,
+                                @NotBlank @Size(max = 4000) String noiDung,
+                                Integer thuTu, Boolean hieuLuc) {
+    }
+
+    /** Đóng góp quỹ (thanh toán giả lập) / fund contribution (simulated payment). */
+    public record DongGopRequest(@NotNull BigDecimal soTien, @NotNull ThanhToan.PhuongThuc phuongThuc) {
     }
 }

@@ -23,7 +23,7 @@ flowchart TB
     Browser --> FE --> Nginx
   end
 
-  subgraph Application["Lớp ứng dụng — Spring Boot 3.5.16 / Java 17"]
+  subgraph Application["Lớp ứng dụng — Spring Boot 3.5.16 / Java 25 LTS"]
     Web["web: Auth · Health · ApartmentAdmin · PeopleAdmin<br/>BillingAdmin · OperationsAdmin · Resident"]
     Sec["security: JwtAuthFilter · JwtService · AppUserDetailsService"]
     Svc["service: Auth · Apartment · People · Billing<br/>Vehicle · Communication · Stats · ExcelExport · ResidentPortal"]
@@ -67,7 +67,7 @@ flowchart LR
       NGX["nginx:1.27-alpine<br/>health: wget login.html"]
     end
     subgraph BECtn["container bluemoon-backend"]
-      JAR["eclipse-temurin:17-jre<br/>app.jar · user 1001<br/>health: curl /actuator/health"]
+      JAR["eclipse-temurin:25-jre<br/>app.jar · user 1001<br/>health: curl /actuator/health"]
     end
     subgraph DBCtn["container bluemoon-mysql"]
       MY["mysql:8.0<br/>utf8mb4_unicode_ci · TZ=UTC<br/>health: mysqladmin ping"]
@@ -87,7 +87,7 @@ flowchart LR
 
 **Build:**
 
-- Backend: multi-stage `maven:3.9-eclipse-temurin-17` → `eclipse-temurin:17-jre`, `JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=UTC -Dfile.encoding=UTF-8"`.
+- Backend: multi-stage `maven:3.9-eclipse-temurin-25` → `eclipse-temurin:25-jre`, `JAVA_OPTS="-XX:MaxRAMPercentage=75 -Duser.timezone=UTC -Dfile.encoding=UTF-8"`.
 - Frontend: copy `index.html`, `login.html`, `admin.html`, `resident.html`, `css/`, `js/`, `nginx.conf`.
 - Biến môi trường bắt buộc lấy từ `.env` (mẫu `.env.example`): `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET` (≥ 32 ký tự). Cổng host mặc định 3000 / 8080 / 3307.
 
@@ -603,7 +603,8 @@ Mọi đường dẫn đều tương đối với backend `:8080` (hoặc qua Ng
 | PUT | `/api/admin/residencies/{id}` | Sửa cư trú |
 | POST | `/api/admin/residencies/{id}/end` | Kết thúc cư trú (`denNgay`) |
 | GET | `/api/admin/accounts` | Danh sách tài khoản |
-| POST | `/api/admin/accounts` | Cấp tài khoản cư dân |
+| POST | `/api/admin/accounts` | Cấp tài khoản theo căn hộ — body `{canHoId}`; trả về mật khẩu tạm một lần |
+| POST | `/api/admin/accounts/{id}/reset-password` | Cấp lại mật khẩu tạm cho tài khoản cư dân |
 
 ### BillingAdminController — `/api/admin` (ADMIN)
 
@@ -663,7 +664,7 @@ FrontEnd/
 ├── Dockerfile              # nginx:1.27-alpine
 ├── nginx.conf              # static + proxy /api, /swagger-ui, /v3/api-docs, /actuator/health
 ├── index.html              # điểm vào, chuyển tới trang phù hợp
-├── login.html              # form đăng nhập + nút điền sẵn admin / cu_dan1
+├── login.html              # form đăng nhập + nút điền sẵn admin / 1205 / 603
 ├── admin.html              # vỏ trang Ban quản trị, nạp js/admin.js
 ├── resident.html           # vỏ trang Cư dân, nạp js/resident.js
 ├── css/style.css           # giao diện dùng chung
@@ -681,6 +682,22 @@ Luồng trình bày: `shell()` trong `ui.js` dựng sidebar + `#view`; hash URL 
 **7 màn hình ADMIN** (`admin.js` `NAV`): Tổng quan, Căn hộ, Cư dân & Cư trú, Khoản thu & Đợt thu, Hóa đơn & Thanh toán, Phương tiện & Tiện ích, Thông báo & Phản ánh. Nút đổi mật khẩu và đăng xuất nằm trên thanh công cụ chung.
 
 **4 màn hình RESIDENT** (`resident.js` `NAV`): Thông tin căn hộ, Hóa đơn & Thanh toán, Phương tiện, Thông báo & Phản ánh.
+
+---
+
+## Bổ sung phiên bản 2026-12-02
+
+**Lược đồ (Flyway, chỉ thêm file mới, không sửa V1):**
+
+| Migration | Nội dung |
+|---|---|
+| `V2__tai_khoan_theo_can_ho.sql` | `tai_khoan.can_ho_id` (FK → `can_ho`, `UNIQUE`) và `must_change_password`; backfill từ chủ hộ đang cư trú; đổi `ten_dang_nhap` của các tài khoản cư dân hiện có thành số căn |
+| `V3__noi_quy.sql` | bảng `noi_quy(id, tieu_de, noi_dung, thu_tu, hieu_luc, …)` + một dòng giữ chỗ |
+| `V4__quy_dong_gop_tu_nguyen.sql` | dọn hóa đơn quỹ cũ lập hàng loạt: xóa hóa đơn quỹ chưa có đồng nào; hóa đơn có đóng góp được đưa về đúng số đã đóng (`DA_NOP`) |
+
+**Quỹ đóng góp:** dùng lại `dot_thu` (loại `DONG_GOP`, trạng thái `MO`) và `khoan_thu` loại `DONG_GOP`. Mỗi cặp (căn hộ, đợt) có **một** hóa đơn (`uk_hoa_don_can_dot`) cộng dồn mỗi lần đóng thành một dòng chi tiết và một `thanh_toan` (phương thức `QR`/`CHUYEN_KHOAN`, mã `SIM-yyyyMMddHHmmss-XXXXXX`). `BillingService.generateInvoices` từ chối đợt `DONG_GOP`.
+
+**Mật khẩu tạm / đổi mật khẩu lần đầu:** `PasswordGenerator` sinh mật khẩu 12 ký tự bằng `SecureRandom`; `AppUser.mustChangePassword` được `JwtAuthFilter` kiểm tra mỗi request; `AuthService.changePassword` xóa cờ.
 
 ---
 

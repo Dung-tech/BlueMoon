@@ -77,9 +77,9 @@ Chi tiết triển khai xem SDD mục 2.
 | Tác nhân | Vai trò CSDL (`tai_khoan.vai_tro`) | Mô tả |
 |---|---|---|
 | **Ban quản trị** | `ADMIN` | Đăng nhập, quản lý toàn bộ nghiệp vụ tòa nhà, ghi nhận thanh toán, xem thống kê, xuất Excel, gửi thông báo, xử lý phản ánh. Tài khoản mẫu: `admin` / `Admin@123`. |
-| **Cư dân** | `RESIDENT` | Đăng nhập, xem dữ liệu đúng căn hộ gắn với tài khoản, gửi phản ánh, đổi mật khẩu. Tài khoản mẫu: `cu_dan1` / `Cudan@123` (Nguyễn Văn An, chủ hộ căn **1205**); `cu_dan2` / `Cudan@123`. |
+| **Cư dân** | `RESIDENT` | Đăng nhập, xem dữ liệu đúng căn hộ gắn với tài khoản, gửi phản ánh, đổi mật khẩu. Tài khoản mẫu: `1205` / `Cudan@123` (Nguyễn Văn An, chủ hộ căn **1205**); `603` / `Cudan@123`. Tên đăng nhập của cư dân là số căn hộ. |
 
-Một tài khoản cư dân gắn tối đa một `cu_dan` (`uk_tai_khoan_cu_dan`). Cư dân không được gọi API quản trị (HTTP 403). Người chưa đăng nhập hoặc token không hợp lệ nhận HTTP 401.
+Mỗi căn hộ có tối đa một tài khoản (`uk_tai_khoan_can_ho`, V2) và một tài khoản gắn tối đa một `cu_dan` (`uk_tai_khoan_cu_dan`). Cư dân không được gọi API quản trị (HTTP 403). Người chưa đăng nhập hoặc token không hợp lệ nhận HTTP 401.
 
 ### 2.3 Biểu phí đã cài đặt
 
@@ -168,7 +168,7 @@ Mã yêu cầu dùng trong ma trận truy vết. “Đã cài” nghĩa là có 
 | **NFR-06** | Sao lưu và phục hồi (vận hành) | Dữ liệu MySQL nằm trên volume Docker `bluemoon-mysql-data`. `docker compose down` **giữ** volume; `docker compose down -v` **xóa** toàn bộ dữ liệu. Sao lưu do nhóm vận hành thực hiện bằng `mysqldump` / backup volume (ứng dụng **không** có màn hình sao lưu riêng). | `docker-compose.yml`, README |
 | **NFR-07** | Hiệu năng và sẵn sàng | Chỉ mục đã tạo trên tầng, tên cư dân, cư trú hiệu lực, xe theo căn, trạng thái hóa đơn/phản ánh, thời điểm thanh toán, thông báo. Nginx gzip cho CSS/JS/JSON. JVM `-XX:MaxRAMPercentage=75`. Thời điểm xử lý UTC. Hệ thống hướng tới phục vụ liên tục (container tự khởi động lại). Không cam kết SLA số mili giây vì chưa đo tải chính thức. | `V1__init.sql`, Dockerfiles, `nginx.conf` |
 | **NFR-08** | Giao diện lỗi thống nhất | Lỗi trả JSON (`status`, `error`, `message`, `path`, …). Mã thường gặp: 400 dữ liệu sai, 401 chưa đăng nhập/sai mật khẩu, 403 sai quyền, 404 không tìm thấy, 409 trùng hoặc xung đột. | `GlobalExceptionHandler`, `ApiException` |
-| **NFR-09** | Kiểm thử tự động và CI | 37 test JUnit 5 chạy trên H2 (chế độ MySQL) không cần MySQL thật. CI chạy `mvn -B test` khi push `main`/`feat/**` và khi mở PR vào `main`. | xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md), `.github/workflows/ci.yml` |
+| **NFR-09** | Kiểm thử tự động và CI | 46 test JUnit 5 chạy trên H2 (chế độ MySQL) không cần MySQL thật. CI chạy `mvn -B test` khi push `main`/`feat/**` và khi mở PR vào `main`. | xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md), `.github/workflows/ci.yml` |
 | **NFR-10** | CORS và proxy | Backend cho phép origin `http://localhost:3000`, `http://127.0.0.1:3000`. Trình duyệt gọi API cùng origin qua Nginx (`/api/` → `backend:8080`). | `SecurityConfig`, `FrontEnd/nginx.conf` |
 
 ---
@@ -342,7 +342,7 @@ Số liệu đo được trên Docker Desktop HH315 lúc 19:31 (Asia/Bangkok) ng
 | FR-V1-03 | UC03 | ApartmentService, quy tắc 30 tầng | `ApartmentRulesTest` (7 case), `apartmentTypeMustMatchFloor`, `duplicateApartmentNumberIsRejected`; `adminCanReadSeededData` (214 căn, tầng 30 = `PENTHOUSE`) |
 | FR-V1-04 | UC04 | PeopleService | `duplicateCccdIsRejected` |
 | FR-V1-05 | UC05 | PeopleService + `uk_cu_tru_chu_ho_hieu_luc` | `onlyOneActiveHeadPerApartmentAndTamTruWorks` |
-| FR-V1-06 | UC06 | `POST /api/admin/accounts` | Gián tiếp qua dữ liệu seed (`cu_dan1`, `cu_dan2`) và test đăng nhập cư dân |
+| FR-V1-06 / FR-V3-02 | UC06 | `POST /api/admin/accounts` | `AccountFundRulesApiTest` (cấp tài khoản theo căn hộ, một căn một tài khoản, chủ hộ bắt buộc) và đăng nhập cư dân `1205` / `603` |
 | FR-V1-07 | UC07 | BillingService fees | `voluntaryFeeCannotBeMandatory`; `adminCanReadSeededData` (đơn giá `GUI_XE_MAY` = 70.000, `GUI_O_TO` = 1.200.000) |
 | FR-V1-08 | UC08 | BillingService periods | `closedPeriodCannotGenerate` |
 | FR-V1-09 | UC09 | Sequence 2 — Sinh hóa đơn đợt thu | `generateInvoicesForNewPeriodIsIdempotentAndUsesBriefPrices`, `closedPeriodCannotGenerate` |
@@ -357,7 +357,31 @@ Số liệu đo được trên Docker Desktop HH315 lúc 19:31 (Asia/Bangkok) ng
 | FR-OPS-01, FR-OPS-02 | — | HealthController, OpenApiConfig | `healthIsPublic`, `swaggerDocsArePublic`; Smoke Test health 200 UP |
 | NFR-01, NFR-02 | UC01 | Sequence 1, SecurityConfig | `adminEndpointWithoutTokenReturns401Json`, `invalidTokenReturns401`, `residentIsForbiddenFromAdminButSeesOwnData`; `JwtServiceTest` (4) |
 | NFR-04, NFR-05 | — | SDD triển khai Docker | Job CI `docker-validate`; Smoke Test 3 container `healthy` |
-| NFR-09 | — | CI `backend-test` | 37/37 PASS (Surefire) |
+| NFR-09 | — | CI `backend-test` | 46/46 PASS (Surefire) |
+
+---
+
+## Bổ sung phiên bản 2026-12-02 (bản sửa đổi P1–P3)
+
+### Quy ước số căn hộ (`can_ho.so_can`)
+Số căn là mã duy nhất, lấy từ tầng và số thứ tự trên tầng (khớp `ApartmentService.expectedType` và `DataSeeder`):
+
+| Loại | Tầng | Mẫu mã | Ví dụ | Số lượng |
+|---|---|---|---|---:|
+| Ki-ốt `KIOT` | 1 | `K` + số thứ tự 2 chữ số (01–08) | `K01`, `K08` | 8 |
+| Dịch vụ / kỹ thuật `DICH_VU` | 2–5 | `DV` + tầng + `0` + thứ tự (1–3) | `DV201`, `DV503` | 12 |
+| Căn hộ `CAN_HO` | 6–29 | tầng + số thứ tự 2 chữ số (01–08) | `601`, `1205`, `2908` | 192 |
+| Penthouse `PENTHOUSE` | 30 | `PH30` + thứ tự (01–02) | `PH3001`, `PH3002` | 2 |
+
+Tên đăng nhập của tài khoản cư dân **bằng đúng số căn** (ví dụ `1205`, `PH3001`).
+
+| Mã | Yêu cầu | Tác nhân | Thực thi |
+|---|---|---|---|
+| **FR-V3-01** | Xem căn hộ theo tầng: chọn tầng → lưới thẻ căn (trạng thái, số nhân khẩu, chủ hộ, số xe máy/ô tô); lọc trạng thái, tìm kiếm; bấm thẻ mở ngăn chi tiết (thành viên, phương tiện, tài khoản) với các thao tác thêm/kết thúc cư trú, đăng ký/sửa/hủy xe | ADMIN | `FrontEnd/js/explorer.js`; xem [05-UX-Research.md](05-UX-Research.md) |
+| **FR-V3-02** | Một căn hộ một tài khoản; tên đăng nhập = số căn; mật khẩu tạm do hệ thống sinh (12 ký tự, trả về đúng một lần); chỉ cấp được khi căn có chủ hộ đang cư trú; cấp xong căn trống chuyển “Đang ở”; bảng Tài khoản có cột Tên đăng nhập / Căn hộ / Chủ hộ / CCCD chủ hộ / Vai trò / Kích hoạt; cấp lại mật khẩu tạm | ADMIN | `POST /api/admin/accounts` (`{canHoId}`), `POST /api/admin/accounts/{id}/reset-password`, `V2__tai_khoan_theo_can_ho.sql` |
+| **FR-V3-03** | Đăng nhập lần đầu bằng mật khẩu tạm bắt buộc đổi mật khẩu: máy chủ trả HTTP 403 `PASSWORD_CHANGE_REQUIRED` cho mọi API trừ `/api/auth/me` và `/api/auth/change-password`; giao diện chuyển sang `change-password.html` | RESIDENT | `JwtAuthFilter`, `AuthService.changePassword`, `FrontEnd/change-password.html` |
+| **FR-V3-04** | Quỹ đóng góp tự nguyện: chỉ ADMIN tạo/đóng quỹ (đợt `DONG_GOP`); cư dân chọn quỹ đang mở và đóng góp **nhiều lần**, mỗi lần tối thiểu **10.000 đ** (`app.fund.min-contribution`), bằng QR hoặc chuyển khoản **giả lập** (sinh mã giao dịch `SIM-…`); không lập hóa đơn quỹ hàng loạt | RESIDENT, ADMIN | `GET /api/resident/funds`, `POST /api/resident/funds/{dotThuId}/contribute`, `GET /api/resident/funds/{dotThuId}/contributions`, `V4__quy_dong_gop_tu_nguyen.sql` |
+| **FR-V3-05** | Nội quy tòa nhà: ADMIN soạn (CRUD), cư dân chỉ đọc; nội dung chung sẽ bổ sung sau (hiện một dòng giữ chỗ) | ADMIN, RESIDENT | `/api/admin/rules`, `GET /api/resident/rules`, `V3__noi_quy.sql` |
 
 ---
 

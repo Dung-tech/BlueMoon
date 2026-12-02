@@ -14,10 +14,13 @@ public final class Responses {
     private Responses() {
     }
 
-    public record UserInfo(Long id, String username, String hoTen, String role, Long cuDanId) {
+    public record UserInfo(Long id, String username, String hoTen, String role, Long cuDanId, Long canHoId,
+                           String soCan, boolean mustChangePassword) {
         public static UserInfo of(TaiKhoan t) {
             return new UserInfo(t.getId(), t.getTenDangNhap(), t.getHoTen(), t.getVaiTro().name(),
-                    t.getCuDan() == null ? null : t.getCuDan().getId());
+                    t.getCuDan() == null ? null : t.getCuDan().getId(),
+                    t.getCanHo() == null ? null : t.getCanHo().getId(),
+                    t.getCanHo() == null ? null : t.getCanHo().getSoCan(), t.isMustChangePassword());
         }
     }
 
@@ -77,10 +80,10 @@ public final class Responses {
         }
     }
 
-    public record ChiTietRes(Long id, Long khoanThuId, String khoanThu, String moTa, BigDecimal soLuong,
+    public record ChiTietRes(Long id, Long khoanThuId, String khoanThu, KhoanThu.Loai loai, String moTa, BigDecimal soLuong,
                              BigDecimal donGia, BigDecimal thanhTien) {
         public static ChiTietRes of(ChiTietHoaDon c) {
-            return new ChiTietRes(c.getId(), c.getKhoanThu().getId(), c.getKhoanThu().getTen(), c.getMoTa(),
+            return new ChiTietRes(c.getId(), c.getKhoanThu().getId(), c.getKhoanThu().getTen(), c.getKhoanThu().getLoai(), c.getMoTa(),
                     c.getSoLuong(), c.getDonGia(), c.getThanhTien());
         }
     }
@@ -140,11 +143,35 @@ public final class Responses {
     }
 
     public record TaiKhoanRes(Long id, String tenDangNhap, String hoTen, String vaiTro, Long cuDanId,
-                              boolean kichHoat, LocalDateTime lanDangNhapCuoi) {
-        public static TaiKhoanRes of(TaiKhoan t) {
+                              boolean kichHoat, LocalDateTime lanDangNhapCuoi, Long canHoId, String soCan,
+                              String chuHo, String cccdChuHo, boolean mustChangePassword) {
+        /** chuHo: chủ hộ đang cư trú của căn hộ (có thể null) / current head of household (nullable). */
+        public static TaiKhoanRes of(TaiKhoan t, CuDan chuHo) {
             return new TaiKhoanRes(t.getId(), t.getTenDangNhap(), t.getHoTen(), t.getVaiTro().name(),
-                    t.getCuDan() == null ? null : t.getCuDan().getId(), t.isKichHoat(), t.getLanDangNhapCuoi());
+                    t.getCuDan() == null ? null : t.getCuDan().getId(), t.isKichHoat(), t.getLanDangNhapCuoi(),
+                    t.getCanHo() == null ? null : t.getCanHo().getId(),
+                    t.getCanHo() == null ? null : t.getCanHo().getSoCan(),
+                    chuHo == null ? null : chuHo.getHoTen(), chuHo == null ? null : chuHo.getCccd(), t.isMustChangePassword());
         }
+    }
+
+    /** Kết quả cấp tài khoản: mật khẩu tạm chỉ trả về một lần / account grant result: one-time temporary password. */
+    public record CapTaiKhoanKetQua(TaiKhoanRes taiKhoan, String matKhauTamThoi) {
+    }
+
+    public record NoiQuyRes(Long id, String tieuDe, String noiDung, int thuTu, boolean hieuLuc) {
+        public static NoiQuyRes of(NoiQuy n) {
+            return new NoiQuyRes(n.getId(), n.getTieuDe(), n.getNoiDung(), n.getThuTu(), n.isHieuLuc());
+        }
+    }
+
+    /** Quỹ đóng góp đang mở và phần đóng góp của căn hộ / an open fund with this apartment's contributions. */
+    public record QuyRes(Long dotThuId, String maDot, String ten, java.time.LocalDate tuNgay, java.time.LocalDate denNgay,
+                         java.math.BigDecimal mucToiThieu, java.math.BigDecimal mucGoiY, java.math.BigDecimal daDongGop,
+                         long soLanDong) {
+    }
+
+    public record DongGopKetQua(ThanhToanRes thanhToan, QuyRes quy) {
     }
 
     public record CanHoDetail(CanHoRes canHo, List<CuTruRes> thanhVien, List<DangKyXeRes> phuongTien) {

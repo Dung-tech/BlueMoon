@@ -17,4 +17,6 @@ public interface DotThuRepository extends JpaRepository<DotThu, Long> {
     Optional<DotThu> findByMaDot(String maDot);
 
     List<DotThu> findAllByOrderByTuNgayDescIdDesc();
+
+    List<DotThu> findByLoaiAndTrangThaiOrderByTuNgayDescIdDesc(DotThu.Loai loai, DotThu.TrangThai trangThai);
 }

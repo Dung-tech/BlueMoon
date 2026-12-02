@@ -1,5 +1,6 @@
 // ui.js — Tiện ích giao diện dùng chung / shared UI helpers
 import { changePassword, logout } from './auth.js';
+import { icon } from './icons.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -87,7 +88,7 @@ export function formModal(title, fields, { submitText = 'Lưu', onSubmit } = {})
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     overlay.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
-      <div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close aria-label="Đóng">✕</button></div>
+      <div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close aria-label="Đóng">${icon('x')}</button></div>
       <form class="form-grid">${fields.map(fieldHtml).join('')}
         <div class="form-actions full"><button type="button" class="btn ghost" data-close>Hủy</button>
         <button type="submit" class="btn primary">${esc(submitText)}</button></div>
@@ -151,7 +152,7 @@ export function infoModal(title, html) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.innerHTML = `<div class="modal wide"><div class="modal-head"><h3>${esc(title)}</h3>
-    <button class="icon-btn" data-close aria-label="Đóng">✕</button></div><div class="modal-body">${html}</div></div>`;
+    <button class="icon-btn" data-close aria-label="Đóng">${icon('x')}</button></div><div class="modal-body">${html}</div></div>`;
   document.body.appendChild(overlay);
   const close = () => overlay.remove();
   overlay.querySelector('[data-close]').addEventListener('click', close);
@@ -168,16 +169,16 @@ export function shell({ user, title, nav, onNavigate }) {
   document.body.innerHTML = `
   <div class="app">
     <aside class="sidebar" id="sidebar">
-      <div class="brand"><span class="logo">🌙</span><div><strong>BlueMoon</strong><small>${esc(title)}</small></div></div>
-      <nav>${nav.map((n) => `<a href="#${n.id}" data-view="${n.id}"><span>${n.icon}</span>${esc(n.label)}</a>`).join('')}</nav>
+      <div class="brand"><span class="logo">${icon('moon', 22)}</span><div><strong>BlueMoon</strong><small>${esc(title)}</small></div></div>
+      <nav>${nav.map((n) => `<a href="#${n.id}" data-view="${n.id}">${n.icon}<span>${esc(n.label)}</span></a>`).join('')}</nav>
     </aside>
     <div class="main">
       <header class="topbar">
         <button class="icon-btn menu" id="menuBtn" aria-label="Menu">☰</button>
         <h1 id="viewTitle"></h1>
-        <div class="user"><span>👤 ${esc(user.hoTen)} <small>(${esc(label(user.role))})</small></span>
-          <button class="btn ghost sm" id="pwBtn">Đổi mật khẩu</button>
-          <button class="btn ghost sm" id="logoutBtn">Đăng xuất</button></div>
+        <div class="user"><span class="who">${icon('user', 16)} ${esc(user.hoTen)} <small class="muted">(${esc(user.soCan ? 'Căn ' + user.soCan : label(user.role))})</small></span>
+          <button class="btn ghost sm" id="pwBtn">${icon('lock', 14)} Đổi mật khẩu</button>
+          <button class="btn ghost sm" id="logoutBtn">${icon('logout', 14)} Đăng xuất</button></div>
       </header>
       <section id="view" class="view"></section>
     </div>
@@ -190,7 +191,7 @@ export function shell({ user, title, nav, onNavigate }) {
   ], { onSubmit: async (v) => { await changePassword(v.currentPassword, v.newPassword); toast('Đã đổi mật khẩu'); } }));
 
   const go = async () => {
-    const id = (location.hash || '#' + nav[0].id).slice(1);
+    const { id, params } = parseHash(nav[0].id);
     const item = nav.find((n) => n.id === id) || nav[0];
     document.querySelectorAll('.sidebar a').forEach((a) => a.classList.toggle('active', a.dataset.view === item.id));
     $('#viewTitle').textContent = item.label;
@@ -198,11 +199,88 @@ export function shell({ user, title, nav, onNavigate }) {
     const view = $('#view');
     view.innerHTML = '<div class="loading">Đang tải…</div>';
     try {
-      await onNavigate(item.id, view);
+      await onNavigate(item.id, view, id === item.id ? params : {});
     } catch (err) {
       view.innerHTML = `<div class="empty error">⚠️ ${esc(err.message)}</div>`;
     }
   };
   window.addEventListener('hashchange', go);
   go();
+}
+
+// ---------- Định tuyến hash có tham số, nhóm dữ liệu / hash routing with params, grouping ----------
+/** "#invoices?trangThai=CON_NO" -> { id: 'invoices', params: { trangThai: 'CON_NO' } } */
+export function parseHash(defaultId) {
+  const raw = (location.hash || '#' + defaultId).slice(1);
+  const [id, query = ''] = raw.split('?');
+  return { id: id || defaultId, params: Object.fromEntries(new URLSearchParams(query)) };
+}
+
+/** Tạo liên kết nội bộ có tham số lọc / build an in-app link with filter params */
+export function link(id, params = {}) {
+  const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString();
+  return '#' + id + (q ? '?' + q : '');
+}
+
+/** Nhóm theo khóa, giữ thứ tự xuất hiện / group by key, keeping first-seen order -> [[key, items]] */
+export function groupBy(list, keyFn) {
+  const m = new Map();
+  for (const x of list) {
+    const k = keyFn(x);
+    if (!m.has(k)) m.set(k, []);
+    m.get(k).push(x);
+  }
+  return [...m.entries()];
+}
+
+export const toggleAll = (root, open) => root.querySelectorAll('details.acc').forEach((d) => { d.open = open; });
+
+/** Nhóm khoản thu hiển thị trên hóa đơn / fee groups shown on invoices */
+export const FEE_GROUPS = [
+  { key: 'quanly', title: 'Phí quản lý & dịch vụ chung cư', loai: ['QUAN_LY', 'DICH_VU'] },
+  { key: 'xe', title: 'Phí gửi xe', loai: ['GUI_XE'] },
+  { key: 'tienich', title: 'Tiền điện, nước, internet', loai: ['DIEN', 'NUOC', 'INTERNET'] },
+  { key: 'quy', title: 'Quỹ hỗ trợ người nghèo & đóng góp', loai: ['DONG_GOP'] },
+];
+
+/** Dòng hóa đơn gom theo nhóm khoản thu, có tạm tính từng nhóm / invoice lines grouped with subtotals */
+export function groupedLines(lines = []) {
+  if (!lines.length) return '<div class="empty">Chưa có khoản nào</div>';
+  const buckets = FEE_GROUPS.map((g) => ({ ...g, items: [] }));
+  const other = { key: 'khac', title: 'Khoản khác', loai: [], items: [] };
+  for (const l of lines) (buckets.find((g) => g.loai.includes(l.loai)) || other).items.push(l);
+  return [...buckets, other].filter((g) => g.items.length).map((g) => {
+    const sub = g.items.reduce((sum, l) => sum + Number(l.thanhTien), 0);
+    return `<section class="fee-group"><header><h4>${esc(g.title)}</h4><b>${money(sub)}</b></header>${table([
+      { label: 'Khoản thu', render: (r) => `${esc(r.khoanThu)}${r.moTa ? `<br><small>${esc(r.moTa)}</small>` : ''}` },
+      { label: 'Số lượng', cls: 'num', render: (r) => num(r.soLuong) },
+      { label: 'Đơn giá', cls: 'num', render: (r) => money(r.donGia) },
+      { label: 'Thành tiền', cls: 'num', render: (r) => money(r.thanhTien) },
+    ], g.items)}</section>`;
+  }).join('');
+}
+
+// ---------- Mật khẩu tạm hiển thị một lần / one-time temporary credentials ----------
+/** Hiển thị tên đăng nhập + mật khẩu tạm; chỉ đóng bằng nút (tránh lỡ tay mất mật khẩu). */
+export function credentialModal({ title = 'Tài khoản đã sẵn sàng', soCan, hoTen, username, password }) {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head"><h3>${esc(title)}</h3></div>
+      <p class="hint">${soCan ? 'Căn hộ <strong>' + esc(soCan) + '</strong>' : ''}${hoTen ? ' · Chủ hộ <strong>' + esc(hoTen) + '</strong>' : ''}</p>
+      <div class="cred"><dl>
+        <dt>Tên đăng nhập</dt><dd id="crUser">${esc(username)}</dd><button type="button" class="btn ghost sm" data-copy="crUser">${icon('copy', 14)} Chép</button>
+        <dt>Mật khẩu tạm</dt><dd id="crPass">${esc(password)}</dd><button type="button" class="btn ghost sm" data-copy="crPass">${icon('copy', 14)} Chép</button>
+      </dl>
+      <p class="warn-line">${icon('info', 18)}<span>Mật khẩu này chỉ hiển thị MỘT LẦN. Hãy gửi cho chủ hộ ngay; hệ thống sẽ bắt chủ hộ đổi mật khẩu ở lần đăng nhập đầu tiên.</span></p></div>
+      <div class="form-actions"><button type="button" class="btn primary" data-done>${icon('check', 16)} Đã ghi lại, đóng</button></div></div>`;
+    document.body.appendChild(overlay);
+    overlay.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+      const text = overlay.querySelector('#' + b.dataset.copy).textContent;
+      try { await navigator.clipboard.writeText(text); toast('Đã sao chép'); } catch { toast('Không sao chép được, hãy chọn và chép thủ công', 'bad'); }
+    }));
+    overlay.querySelector('[data-done]').addEventListener('click', () => { overlay.remove(); resolve(true); });
+    overlay.querySelector('[data-done]').focus();
+  });
 }

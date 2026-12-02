@@ -1,13 +1,13 @@
-# ---------- Giai đoạn build / build stage (Maven + JDK 17) ----------
-FROM maven:3.9-eclipse-temurin-17 AS build
+# ---------- Giai đoạn build / build stage (Maven + JDK 25 LTS) ----------
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 COPY pom.xml .
 RUN mvn -q -B dependency:go-offline
 COPY src src
 RUN mvn -q -B -DskipTests package && cp target/bluemoon.jar /tmp/app.jar
 
-# ---------- Giai đoạn chạy / runtime stage (Temurin 17 JRE) ----------
-FROM eclipse-temurin:17-jre
+# ---------- Giai đoạn chạy / runtime stage (Temurin 25 LTS JRE) ----------
+FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 1001 bluemoon

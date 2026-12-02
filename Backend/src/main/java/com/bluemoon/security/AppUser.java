@@ -11,12 +11,13 @@ import java.util.List;
 /**
  * Người dùng đã xác thực (principal) / Authenticated principal.
  */
-public record AppUser(Long id, String username, String passwordHash, String role, Long cuDanId, boolean enabled)
-        implements UserDetails {
+public record AppUser(Long id, String username, String passwordHash, String role, Long cuDanId,
+                      Long canHoId, boolean enabled, boolean mustChangePassword) implements UserDetails {
 
     public static AppUser from(TaiKhoan tk) {
         return new AppUser(tk.getId(), tk.getTenDangNhap(), tk.getMatKhauHash(), tk.getVaiTro().name(),
-                tk.getCuDan() == null ? null : tk.getCuDan().getId(), tk.isKichHoat());
+                tk.getCuDan() == null ? null : tk.getCuDan().getId(),
+                tk.getCanHo() == null ? null : tk.getCanHo().getId(), tk.isKichHoat(), tk.isMustChangePassword());
     }
 
     @Override
