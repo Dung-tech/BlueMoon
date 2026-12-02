@@ -1,9 +1,10 @@
 // admin.js — Giao diện Ban quản trị / Admin console
-import { api, download, qs } from './api.js';
+import { api, download, openFile, qs } from './api.js';
 import { requireRole } from './auth.js';
 import { $, esc, money, num, date, dateTime, label, badge, options, table, toast, formModal, infoModal, confirmBox, shell, link, groupBy, groupedLines, toggleAll, credentialModal } from './ui.js';
 import { icon } from './icons.js';
 import { mountExplorer } from './explorer.js';
+import { mountRequestQueue } from './vehicle-requests.js';
 
 const user = requireRole('ADMIN');
 
@@ -173,14 +174,16 @@ async function people(view, tab = 'byfloor', params = {}) {
 
 // ---------- Bộ duyệt căn hộ (tầng → thẻ căn hộ → ngăn chi tiết) dùng cho Cư dân và Phương tiện ----------
 async function loadExplorerData() {
-  const [apts, residencies, vehiclesRows, accounts] = await Promise.all([
+  const [apts, residencies, vehiclesRows, accounts, moveOuts, requests] = await Promise.all([
     api('/api/admin/apartments'),
     api('/api/admin/residencies' + qs({ active: true })),
     api('/api/admin/vehicles' + qs({ active: true })),
     api('/api/admin/accounts'),
+    api('/api/admin/move-outs'),
+    api('/api/admin/vehicle-requests' + qs({ trangThai: 'CHO_DUYET' })),
   ]);
   cache.apartments = apts;
-  return { apts, residencies, vehicles: vehiclesRows, accounts };
+  return { apts, residencies, vehicles: vehiclesRows, accounts, moveOuts, requests };
 }
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -191,6 +194,76 @@ async function grantAccount(canHoId) {
   await credentialModal({ soCan: res.taiKhoan.soCan, hoTen: res.taiKhoan.chuHo, username: res.taiKhoan.tenDangNhap, password: res.matKhauTamThoi });
   toast('Đã cấp tài khoản cho căn ' + res.taiKhoan.soCan);
   return true;
+}
+
+const vnd = (v) => money(v);
+
+/** Duyệt yêu cầu xe / approve a vehicle request */
+async function approveRequest(r) {
+  if (!(await confirmBox(`Duyệt yêu cầu ${label(r.loaiYeuCau).toLowerCase()} xe ${r.bienSo || ''} của căn ${r.soCan}? Sau khi duyệt, thay đổi có hiệu lực và được tính phí gửi xe.`))) return false;
+  await api(`/api/admin/vehicle-requests/${r.id}/approve`, { method: 'POST' });
+  invalidate('apartments');
+  toast('Đã duyệt yêu cầu');
+  return true;
+}
+
+/** Từ chối yêu cầu xe, bắt buộc có lý do / reject with a mandatory reason */
+async function rejectRequest(r) {
+  const ok = await formModal(`Từ chối yêu cầu — căn ${r.soCan}`, [
+    { type: 'html', html: `<p><strong>${esc(label(r.loaiYeuCau))}</strong> · ${esc(r.bienSo || '—')} · gửi bởi ${esc(r.nguoiGui || '—')}</p>` },
+    { name: 'lyDo', label: 'Lý do (cư dân sẽ thấy)', type: 'textarea', required: true, placeholder: 'VD: Biểu mẫu thiếu chữ ký / biển số không khớp giấy tờ' },
+  ], { submitText: 'Từ chối', onSubmit: (v) => api(`/api/admin/vehicle-requests/${r.id}/reject`, { method: 'POST', body: { lyDo: v.lyDo } }) });
+  if (ok) toast('Đã từ chối yêu cầu');
+  return Boolean(ok);
+}
+
+/** Danh sách kiểm tra + biểu mẫu chuyển đi / move-out checklist + form */
+async function moveOutFlow(p) {
+  const chk = await api(`/api/admin/apartments/${p.canHoId}/move-out-check`);
+  if (!chk.coTheChuyenDi) { toast(chk.lyDoKhongThe || 'Không có gì để kết thúc', 'bad'); return false; }
+  const debt = chk.soHoaDonNo > 0;
+  const li = (ok, html) => `<li class="${ok ? 'ok' : 'warn'}">${icon(ok ? 'check' : 'info', 15)}<span>${html}</span></li>`;
+  const list = `<ul class="checklist">
+    ${li(true, `Kết thúc cư trú của <strong>${chk.soCuTruDangO}</strong> người${chk.tenChuHo ? ` (chủ hộ ${esc(chk.tenChuHo)})` : ''}`)}
+    ${li(true, `Hủy đăng ký <strong>${chk.soXeDangDangKy}</strong> phương tiện${chk.soYeuCauXeChoDuyet ? `, từ chối <strong>${chk.soYeuCauXeChoDuyet}</strong> yêu cầu xe đang chờ duyệt` : ''}`)}
+    ${li(true, chk.coTaiKhoan ? `Xóa tài khoản đăng nhập <strong>${esc(chk.tenDangNhap)}</strong>` : 'Căn hộ chưa có tài khoản đăng nhập')}
+    ${li(true, 'Giữ hóa đơn &amp; thanh toán theo căn hộ (kèm tên chủ hộ tại thời điểm chuyển đi); căn hộ về trạng thái “Trống”')}
+    ${li(!debt, debt ? `Còn nợ <strong>${vnd(chk.noConLai)}</strong> (${chk.soHoaDonNo} hóa đơn) — thu đủ hoặc xác nhận bảo lưu bên dưới` : 'Không còn công nợ')}</ul>
+    ${debt ? `<div class="table-wrap"><table class="mini"><thead><tr><th>Hóa đơn</th><th>Đợt</th><th class="num">Còn nợ</th></tr></thead><tbody>${chk.hoaDonNo.map((h) => `<tr><td><code>${esc(h.maHoaDon)}</code></td><td>${esc(h.dot)}</td><td class="num">${vnd(h.conLai)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  const fields = [
+    { type: 'html', html: list },
+    { name: 'ngayChuyenDi', label: 'Ngày chuyển đi', type: 'date', required: true, value: today(), max: today() },
+  ];
+  if (debt) {
+    fields.push(
+      { name: 'baoLuuNo', label: 'Đã trao đổi với chủ hộ và xác nhận bảo lưu công nợ (hóa đơn vẫn truy thu theo căn hộ)', type: 'checkbox', full: true },
+      { name: 'ghiChuNo', label: 'Ghi chú xác nhận (ai xác nhận, hình thức, hạn thanh toán)', type: 'textarea', hint: 'Tối thiểu 5 ký tự — lưu vào hồ sơ chuyển đi', full: true },
+    );
+  }
+  const res = await formModal(`Chuyển đi — căn ${chk.soCan}`, fields, {
+    wide: true,
+    submitText: 'Xác nhận chuyển đi',
+    onSubmit: (v) => {
+      if (debt && !v.baoLuuNo) throw new Error('Căn còn nợ: hãy thu đủ rồi chuyển đi, hoặc tích xác nhận bảo lưu công nợ.');
+      return api(`/api/admin/apartments/${p.canHoId}/move-out`, { method: 'POST', body: { ngayChuyenDi: v.ngayChuyenDi, baoLuuNo: Boolean(v.baoLuuNo), ghiChuNo: v.ghiChuNo } });
+    },
+  });
+  if (res && res.id) { invalidate('apartments', 'residents'); toast(`Đã chuyển đi — căn ${chk.soCan} về trạng thái Trống`); return true; }
+  return false;
+}
+
+/** Ẩn danh dữ liệu cá nhân sau chuyển đi / anonymise personal data after a move-out */
+async function anonymiseFlow(p) {
+  const o = p.row;
+  const expired = o && o.daHetHanLuuTru;
+  const res = await formModal(`Ẩn danh dữ liệu — căn ${p.apt.soCan}`, [
+    { type: 'html', html: `<p>Xóa CCCD, số điện thoại, email, ngày sinh… và đổi họ tên các cư dân của hộ đã chuyển đi (${date(o.ngayChuyenDi)}) thành “Cư dân đã ẩn danh”. <strong>Không hoàn tác.</strong> Hóa đơn và thanh toán vẫn giữ để đối soát.</p>
+      <p class="hint">Chứng từ kế toán lưu đến <strong>${date(o.hanLuuTru)}</strong>${expired ? ' (đã hết hạn)' : ''}. Trước thời điểm đó chỉ ẩn danh được khi có yêu cầu xóa dữ liệu của chủ thể (NĐ 13/2023, Điều 16).</p>` },
+    { name: 'lyDo', label: 'Lý do', type: 'select', required: true, value: expired ? 'HET_THOI_HAN_LUU_TRU' : 'YEU_CAU_NGHI_DINH_13', options: ['HET_THOI_HAN_LUU_TRU', 'YEU_CAU_NGHI_DINH_13'], full: true },
+    { name: 'ghiChu', label: 'Ghi chú (với yêu cầu NĐ 13: người yêu cầu, ngày nhận, hình thức)', type: 'textarea', full: true },
+  ], { wide: true, submitText: 'Ẩn danh dữ liệu', onSubmit: (v) => api(`/api/admin/move-outs/${o.id}/anonymise`, { method: 'POST', body: { lyDo: v.lyDo, ghiChu: v.ghiChu } }) });
+  if (res) { invalidate('residents'); toast('Đã ẩn danh dữ liệu cá nhân'); }
+  return Boolean(res);
 }
 
 async function explorerAction(act, p) {
@@ -210,6 +283,17 @@ async function explorerAction(act, p) {
   switch (act) {
     case 'grant':
       return grantAccount(p.canHoId);
+    case 'moveOut':
+      return moveOutFlow(p);
+    case 'anonymise':
+      return anonymiseFlow(p);
+    case 'approveReq':
+      return approveRequest(p.row);
+    case 'rejectReq':
+      return rejectRequest(p.row);
+    case 'reqFile':
+      await openFile(`/api/admin/vehicle-requests/${p.id}/file`);
+      return false;
     case 'reset': {
       if (!(await confirmBox('Cấp lại mật khẩu tạm? Mật khẩu hiện tại sẽ không dùng được nữa và chủ hộ phải đổi mật khẩu khi đăng nhập.'))) return false;
       const res = await api(`/api/admin/accounts/${p.id}/reset-password`, { method: 'POST' });
@@ -559,9 +643,27 @@ function invoiceDetailHtml(h, pays = []) {
 
 // ======================= Phương tiện & Tiện ích / Vehicles & utilities =======================
 async function vehicles(view, tab = 'vehicles', f = {}) {
-  const body = tabs(view, [['vehicles', 'Phương tiện (gửi xe)'], ['readings', 'Chỉ số điện / nước / internet']], tab, (t) => vehicles(view, t));
+  const pendingCount = (await api('/api/admin/vehicle-requests' + qs({ trangThai: 'CHO_DUYET' }))).length;
+  const body = tabs(view, [['vehicles', 'Phương tiện (gửi xe)'], ['requests', `Yêu cầu xe${pendingCount ? ` <span class="count warn">${pendingCount}</span>` : ''}`], ['readings', 'Chỉ số điện / nước / internet']], tab, (t) => vehicles(view, t));
+  if (tab === 'requests') {
+    body.innerHTML = `<p class="hint">Cư dân gửi yêu cầu đăng ký mới / gia hạn (kèm biểu mẫu) / hủy xe. Chỉ khi được duyệt thì xe mới có hiệu lực và tính phí; BQL vẫn có thể thêm hoặc hủy xe trực tiếp ở tab “Phương tiện”.</p><div id="rqRoot"></div>`;
+    const apts = new Map((await lookup('apartments', '/api/admin/apartments', true)).map((c) => [c.id, c.tang]));
+    await mountRequestQueue($('#rqRoot', body), {
+      load: () => api('/api/admin/vehicle-requests'),
+      floorOf: (id) => apts.get(id),
+      act: async (a, r) => {
+        try {
+          if (a === 'approve') return await approveRequest(r);
+          if (a === 'reject') return await rejectRequest(r);
+          if (a === 'file') await openFile(`/api/admin/vehicle-requests/${r.id}/file`);
+        } catch (err) { toast(err.message, 'bad'); }
+        return false;
+      },
+    });
+    return;
+  }
   if (tab === 'vehicles') {
-    body.innerHTML = `<p class="hint">Phí gửi xe: xe máy 70.000 đ/tháng · ô tô 1.200.000 đ/tháng. Chọn tầng → bấm căn hộ để xem, thêm, sửa hoặc hủy đăng ký xe.</p><div id="exRoot"></div>`;
+    body.innerHTML = `<p class="hint">Phí gửi xe: xe máy 70.000 đ/tháng · ô tô 1.200.000 đ/tháng. Chọn tầng → bấm căn hộ để xem, thêm, sửa hoặc hủy đăng ký xe${pendingCount ? `; có <strong>${pendingCount}</strong> yêu cầu đang chờ duyệt (huy hiệu đồng hồ trên thẻ căn)` : ''}.</p><div id="exRoot"></div>`;
     await mountExplorer($('#exRoot', body), { mode: 'vehicles', params: { canHoId: f.canHoId }, loadData: loadExplorerData, onAction: explorerAction });
     return;
   }
@@ -636,7 +738,7 @@ async function feedback(view, f = {}) {
     ${table([
       { label: 'Thời gian', render: (r) => dateTime(r.createdAt) },
       { label: 'Nội dung', render: (r) => `<strong>${esc(r.tieuDe)}</strong><br><small>${esc(r.noiDung)}</small>${r.phanHoi ? `<br><small class="reply">↳ BQT: ${esc(r.phanHoi)}</small>` : ''}` },
-      { label: 'Danh mục', render: (r) => label(r.danhMuc) },
+      { label: 'Danh mục', render: (r) => `${label(r.danhMuc)}<br><small>${label(r.viTri)}${r.ngayXayRa ? ' · ' + date(r.ngayXayRa) : ''}</small>` },
       { label: 'Người gửi', render: (r) => `${esc(r.nguoiGui)}<br><small>${r.soCan ? 'Căn ' + esc(r.soCan) : ''}</small>` },
       { label: 'Trạng thái', render: (r) => badge(r.trangThai) },
       { label: '', render: (r) => actions(btn('handle', r.id, 'Xử lý', 'primary')) },

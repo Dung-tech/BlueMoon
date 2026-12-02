@@ -31,11 +31,13 @@ public class BillingService {
     private final CanHoRepository canHoRepo;
     private final DangKyXeRepository xeRepo;
     private final TaiKhoanRepository taiKhoanRepo;
+    private final CuTruRepository cuTruRepo;
     private final BigDecimal minContribution;
 
     public BillingService(KhoanThuRepository khoanThuRepo, DotThuRepository dotThuRepo, HoaDonRepository hoaDonRepo,
                           ThanhToanRepository thanhToanRepo, ChiSoTienIchRepository chiSoRepo,
                           CanHoRepository canHoRepo, DangKyXeRepository xeRepo, TaiKhoanRepository taiKhoanRepo,
+                          CuTruRepository cuTruRepo,
                           @Value("${app.fund.min-contribution:10000}") BigDecimal minContribution) {
         this.khoanThuRepo = khoanThuRepo;
         this.dotThuRepo = dotThuRepo;
@@ -45,7 +47,14 @@ public class BillingService {
         this.canHoRepo = canHoRepo;
         this.xeRepo = xeRepo;
         this.taiKhoanRepo = taiKhoanRepo;
+        this.cuTruRepo = cuTruRepo;
         this.minContribution = minContribution;
+    }
+
+    /** Tên chủ hộ đang cư trú của căn hộ (ảnh chụp ghi trên hóa đơn) / current head's name for the invoice snapshot. */
+    private String headName(Long canHoId) {
+        return cuTruRepo.findActiveByCanHo(canHoId).stream().filter(CuTru::isLaChuHo)
+                .map(t -> t.getCuDan().getHoTen()).findFirst().orElse(null);
     }
 
     // ================= Khoản thu / Fee catalog =================
@@ -285,6 +294,7 @@ public class BillingService {
         h.setCanHo(c);
         h.setDotThu(dot);
         h.setHanNop(dot.getHanNop());
+        h.setTenChuHo(headName(c.getId()));
         if (dot.getLoai() == DotThu.Loai.HANG_THANG) {
             for (KhoanThu k : fees) {
                 if (!k.isBatBuoc()) continue;
@@ -412,6 +422,7 @@ public class BillingService {
             n.setCanHo(c);
             n.setDotThu(dot);
             n.setHanNop(dot.getHanNop());
+            n.setTenChuHo(headName(c.getId()));
             return n;
         });
         int lanThu = h.getChiTiet().size() + 1;

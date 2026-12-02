@@ -168,7 +168,7 @@ Mã yêu cầu dùng trong ma trận truy vết. “Đã cài” nghĩa là có 
 | **NFR-06** | Sao lưu và phục hồi (vận hành) | Dữ liệu MySQL nằm trên volume Docker `bluemoon-mysql-data`. `docker compose down` **giữ** volume; `docker compose down -v` **xóa** toàn bộ dữ liệu. Sao lưu do nhóm vận hành thực hiện bằng `mysqldump` / backup volume (ứng dụng **không** có màn hình sao lưu riêng). | `docker-compose.yml`, README |
 | **NFR-07** | Hiệu năng và sẵn sàng | Chỉ mục đã tạo trên tầng, tên cư dân, cư trú hiệu lực, xe theo căn, trạng thái hóa đơn/phản ánh, thời điểm thanh toán, thông báo. Nginx gzip cho CSS/JS/JSON. JVM `-XX:MaxRAMPercentage=75`. Thời điểm xử lý UTC. Hệ thống hướng tới phục vụ liên tục (container tự khởi động lại). Không cam kết SLA số mili giây vì chưa đo tải chính thức. | `V1__init.sql`, Dockerfiles, `nginx.conf` |
 | **NFR-08** | Giao diện lỗi thống nhất | Lỗi trả JSON (`status`, `error`, `message`, `path`, …). Mã thường gặp: 400 dữ liệu sai, 401 chưa đăng nhập/sai mật khẩu, 403 sai quyền, 404 không tìm thấy, 409 trùng hoặc xung đột. | `GlobalExceptionHandler`, `ApiException` |
-| **NFR-09** | Kiểm thử tự động và CI | 46 test JUnit 5 chạy trên H2 (chế độ MySQL) không cần MySQL thật. CI chạy `mvn -B test` khi push `main`/`feat/**` và khi mở PR vào `main`. | xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md), `.github/workflows/ci.yml` |
+| **NFR-09** | Kiểm thử tự động và CI | 88 test JUnit 5 chạy trên H2 (chế độ MySQL) không cần MySQL thật. CI chạy `mvn -B test` khi push `main`/`feat/**` và khi mở PR vào `main`. | xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md), `.github/workflows/ci.yml` |
 | **NFR-10** | CORS và proxy | Backend cho phép origin `http://localhost:3000`, `http://127.0.0.1:3000`. Trình duyệt gọi API cùng origin qua Nginx (`/api/` → `backend:8080`). | `SecurityConfig`, `FrontEnd/nginx.conf` |
 
 ---
@@ -357,7 +357,7 @@ Số liệu đo được trên Docker Desktop HH315 lúc 19:31 (Asia/Bangkok) ng
 | FR-OPS-01, FR-OPS-02 | — | HealthController, OpenApiConfig | `healthIsPublic`, `swaggerDocsArePublic`; Smoke Test health 200 UP |
 | NFR-01, NFR-02 | UC01 | Sequence 1, SecurityConfig | `adminEndpointWithoutTokenReturns401Json`, `invalidTokenReturns401`, `residentIsForbiddenFromAdminButSeesOwnData`; `JwtServiceTest` (4) |
 | NFR-04, NFR-05 | — | SDD triển khai Docker | Job CI `docker-validate`; Smoke Test 3 container `healthy` |
-| NFR-09 | — | CI `backend-test` | 46/46 PASS (Surefire) |
+| NFR-09 | — | CI `backend-test` | 88/88 PASS (Surefire) |
 
 ---
 
@@ -382,6 +382,60 @@ Tên đăng nhập của tài khoản cư dân **bằng đúng số căn** (ví 
 | **FR-V3-03** | Đăng nhập lần đầu bằng mật khẩu tạm bắt buộc đổi mật khẩu: máy chủ trả HTTP 403 `PASSWORD_CHANGE_REQUIRED` cho mọi API trừ `/api/auth/me` và `/api/auth/change-password`; giao diện chuyển sang `change-password.html` | RESIDENT | `JwtAuthFilter`, `AuthService.changePassword`, `FrontEnd/change-password.html` |
 | **FR-V3-04** | Quỹ đóng góp tự nguyện: chỉ ADMIN tạo/đóng quỹ (đợt `DONG_GOP`); cư dân chọn quỹ đang mở và đóng góp **nhiều lần**, mỗi lần tối thiểu **10.000 đ** (`app.fund.min-contribution`), bằng QR hoặc chuyển khoản **giả lập** (sinh mã giao dịch `SIM-…`); không lập hóa đơn quỹ hàng loạt | RESIDENT, ADMIN | `GET /api/resident/funds`, `POST /api/resident/funds/{dotThuId}/contribute`, `GET /api/resident/funds/{dotThuId}/contributions`, `V4__quy_dong_gop_tu_nguyen.sql` |
 | **FR-V3-05** | Nội quy tòa nhà: ADMIN soạn (CRUD), cư dân chỉ đọc; nội dung chung sẽ bổ sung sau (hiện một dòng giữ chỗ) | ADMIN, RESIDENT | `/api/admin/rules`, `GET /api/resident/rules`, `V3__noi_quy.sql` |
+
+## Bổ sung phiên bản 2026-12-02 (đợt 2: chuyển đi, yêu cầu xe, kiểm tra phản ánh)
+
+Các yêu cầu dưới đây do Ban quản trị (chủ dự án) duyệt phương án ngày 02/12/2026: *“làm phương án kết hợp, mã căn làm đủ tốt là được”*. Lược đồ: `V5`–`V7` (xem [02-SDD.md](02-SDD.md)).
+
+### Chuyển đi / trả căn — phương án kết hợp (hybrid)
+
+Nguyên tắc: **không xóa chứng từ**. Khi một hộ chuyển đi, hệ thống kết thúc cư trú + xe, xóa tài khoản đăng nhập và đưa căn về `TRONG`, nhưng **hóa đơn và thanh toán vẫn gắn với căn hộ** (kèm bản chụp tên chủ hộ `hoa_don.ten_chu_ho` tại thời điểm đó) để đối soát và lưu trữ chứng từ. Dữ liệu cá nhân (CCCD, số điện thoại…) chỉ bị **ẩn danh** bằng một thao tác riêng của ADMIN.
+
+| Mã | Yêu cầu | Tác nhân | Thực thi |
+|---|---|---|---|
+| **FR-V4-01** | Danh sách kiểm tra trước khi chuyển đi: số người đang cư trú, số xe, số yêu cầu xe chờ duyệt, tài khoản đăng nhập, **công nợ** (từng hóa đơn còn nợ + tổng). Căn không còn gì để kết thúc thì không cho chuyển đi (409) | ADMIN | `GET /api/admin/apartments/{id}/move-out-check` |
+| **FR-V4-02** | Thực hiện chuyển đi: (1) nếu còn nợ thì bắt buộc `baoLuuNo=true` **và** ghi chú xác nhận ≥ 5 ký tự (không có thì 409); (2) ghi bản chụp tên chủ hộ vào hóa đơn chưa có; (3) kết thúc mọi cư trú + xe đang hiệu lực; (4) từ chối các yêu cầu xe đang chờ (`TU_CHOI`, lý do “Căn hộ đã chuyển đi”); (5) xóa tài khoản đăng nhập (JWT cũ → 401); (6) căn hộ về `TRONG`; (7) ghi hồ sơ `chuyen_di` + nhật ký kiểm toán. Ngày chuyển đi không ở tương lai và không trước ngày bắt đầu cư trú. Toàn bộ trong **một giao dịch**; cấp tài khoản + đăng ký chủ hộ mới cho căn đó vẫn dùng được | ADMIN | `POST /api/admin/apartments/{id}/move-out` |
+| **FR-V4-03** | Hồ sơ chuyển đi: ngày, tên chủ hộ, nợ còn lại, xác nhận (`KHONG_NO` / `BAO_LUU_NO`) + ghi chú, số cư trú/xe/yêu cầu đã kết thúc, tài khoản đã xóa, người thực hiện, **hạn lưu trữ chứng từ** = ngày chuyển đi + `app.retention.years` (mặc định **10 năm**, căn cứ Luật Kế toán 2015, Điều 41 — nhóm cần xác nhận lại với bộ phận kế toán/pháp chế). Xem trong ngăn chi tiết căn hộ: “Lịch sử chuyển đi” | ADMIN | `GET /api/admin/move-outs?canHoId=` |
+| **FR-V4-04** | Ẩn danh dữ liệu cá nhân của hộ đã chuyển đi, **không hoàn tác**: xóa CCCD, số điện thoại, email, ngày sinh, giới tính, nghề nghiệp, quê quán và đổi họ tên thành “Cư dân đã ẩn danh #id” (bỏ qua người đang cư trú ở căn khác); ẩn tên người gửi trên phản ánh cũ. Hai lý do: `HET_THOI_HAN_LUU_TRU` (chỉ khi đã qua hạn lưu trữ; thêm ẩn tên chủ hộ trên hóa đơn/thanh toán) và `YEU_CAU_NGHI_DINH_13` (yêu cầu xóa dữ liệu của chủ thể theo **Nghị định 13/2023/NĐ-CP, Điều 16**; bắt buộc ghi chú người yêu cầu/ngày nhận/hình thức; **chứng từ vẫn giữ** vì có nghĩa vụ lưu trữ kế toán) | ADMIN | `POST /api/admin/move-outs/{id}/anonymise` |
+| **FR-V4-05** | Nhật ký kiểm toán (`nhat_ky_kiem_toan`): ghi chuyển đi, ẩn danh, duyệt/từ chối yêu cầu xe, kèm người thực hiện và căn hộ | ADMIN | `GET /api/admin/audit-log` |
+| **FR-V4-06** | `phan_anh.nguoi_gui_id` cho phép NULL và có bản chụp `ten_nguoi_gui`, `so_can_gui`: xóa tài khoản không làm mất phản ánh; `thanh_toan.nguoi_ghi_nhan` được gỡ liên kết tương tự | — | `V5__chuyen_di_va_nhat_ky.sql` |
+
+### Yêu cầu xe do cư dân gửi, BQL duyệt
+
+| Mã | Yêu cầu | Tác nhân | Thực thi |
+|---|---|---|---|
+| **FR-V5-01** | Cư dân gửi yêu cầu **đăng ký mới / gia hạn / hủy** xe của căn mình (`yeu_cau_xe`: `DANG_KY_MOI`/`GIA_HAN`/`HUY`; trạng thái `CHO_DUYET`/`DA_DUYET`/`TU_CHOI`/`DA_HUY`). Yêu cầu chờ duyệt **không** làm đổi đăng ký xe và **không** tính phí. Mỗi căn tối đa 10 yêu cầu chờ; mỗi xe/biển số chỉ một yêu cầu chờ | RESIDENT | `GET/POST /api/resident/vehicle-requests`, `POST …/{id}/cancel` (rút lại) |
+| **FR-V5-02** | **Gia hạn bắt buộc đính kèm biểu mẫu** (PDF/PNG/JPG, ≤ 2 MB, kiểm tra cả đuôi tệp lẫn chữ ký nhị phân — đổi đuôi `.exe` thành `.pdf` bị từ chối); đăng ký mới có thể đính kèm tùy chọn. Tệp lưu `yeu_cau_xe_tep` (LONGBLOB); chỉ chủ căn và ADMIN tải được | RESIDENT, ADMIN | `…/{id}/file` |
+| **FR-V5-03** | BQL duyệt hoặc từ chối: **từ chối bắt buộc lý do** (≥ 5 ký tự, cư dân thấy lý do); duyệt đăng ký mới → tạo `dang_ky_xe`; duyệt hủy → kết thúc xe; duyệt gia hạn → ghi `dang_ky_xe.het_han` (+1 năm, **chỉ thông tin**, tính phí không dựa vào ngày hết hạn). Xử lý lần hai → 409. Ghi nhật ký kiểm toán | ADMIN | `GET /api/admin/vehicle-requests`, `POST …/{id}/approve`, `POST …/{id}/reject` `{lyDo}` |
+| **FR-V5-04** | BQL vẫn thêm / sửa / hủy xe **trực tiếp** (không cần yêu cầu) khi cư dân nhờ; phí gửi xe chỉ tính trên xe đang hiệu lực (`den_ngay IS NULL`), tức xe đã được duyệt hoặc do BQL nhập | ADMIN | `POST/PUT/DELETE /api/admin/vehicles…` (không đổi) |
+| **FR-V5-05** | Giao diện: Admin → “Phương tiện & Tiện ích” → tab **Yêu cầu xe** (thanh trạng thái có số đếm, lọc loại, tìm kiếm, nhóm theo tầng, thẻ + “Hiện thêm”); huy hiệu số yêu cầu chờ duyệt trên thẻ căn và trong ngăn chi tiết (duyệt/từ chối ngay tại đó). Cư dân → “Phương tiện”: thẻ xe, Gia hạn (tải tệp), Hủy đăng ký, “Yêu cầu của tôi” | ADMIN, RESIDENT | `FrontEnd/js/vehicle-requests.js`, `resident.js` |
+
+### Kiểm tra hợp lệ phản ánh
+
+Phản ánh sai định dạng **không được lưu**; cư dân nhận lỗi tiếng Việt theo từng ô để sửa lại (thay vì bị từ chối chung chung).
+
+| Mã | Yêu cầu | Thực thi |
+|---|---|---|
+| **FR-V6-01** | Biểu mẫu có cấu trúc: danh mục *, vị trí xảy ra * (`TRONG_CAN_HO`/`HANH_LANG`/`THANG_MAY`/`HAM_XE`/`SANH_CHUNG`/`KHAC`), tiêu đề * (5–200 ký tự), nội dung * (20–2000 ký tự, tối thiểu 4 từ), ngày xảy ra (tùy chọn, không ở tương lai, không quá 365 ngày trước) | `PhanAnhRequest`, `FeedbackValidator`, `V7__phan_anh_co_cau_truc.sql` |
+| **FR-V6-02** | Sai → HTTP **422** `{status, error, message, path, errors:[{field, code, message}]}`, mỗi ô một lý do; không lưu gì | `ValidationApiException`, `GlobalExceptionHandler` |
+| **FR-V6-03** | Quy tắc chống rác (dựa trên luật, giải thích được): ký tự lặp (tiêu đề ≥ 6, nội dung ≥ 8 lần liên tiếp), từ lặp (một từ lặp ≥ 4 lần liên tiếp hoặc chiếm ≥ 50% nội dung), quá ít chữ cái khác nhau (< 5), tiêu đề chỉ gồm số/ký hiệu, quá nhiều đường dẫn (tối đa 1 trong nội dung, 0 trong tiêu đề), trùng nội dung trong 24 giờ | `FeedbackValidator`, `CommunicationService` |
+| **FR-V6-04** | Giới hạn tần suất: tối đa `app.feedback.rate-limit-max` (5) phản ánh / `app.feedback.rate-window-minutes` (10) phút / tài khoản; vượt → **429** | `CommunicationService` |
+| **FR-V6-05** | Điểm mở rộng *tùy chọn* cho bộ lọc nội dung bằng AI/LLM: interface `FeedbackAiScreener`, **không có bản cài đặt mặc định** (không gọi dịch vụ ngoài, không gửi dữ liệu cư dân ra ngoài). Khi nhóm đăng ký một bean, kết quả từ chối được trả về theo cùng định dạng 422 | `FeedbackAiScreener` |
+
+### Cấu hình mới
+
+| Biến môi trường | Mặc định | Ý nghĩa |
+|---|---|---|
+| `RETENTION_YEARS` | 10 | số năm lưu chứng từ sau chuyển đi |
+| `VEHICLE_REQUEST_MAX_FILE_BYTES` | 2097152 | dung lượng tối đa tệp biểu mẫu |
+| `FEEDBACK_RATE_LIMIT_MAX` / `FEEDBACK_RATE_WINDOW_MINUTES` | 5 / 10 | giới hạn gửi phản ánh |
+
+### Điểm còn mở / giới hạn đã biết
+- `dang_ky_xe.het_han` chỉ để thông tin; hệ thống chưa tự hủy xe quá hạn và phí gửi xe không phụ thuộc ngày này.
+- Ẩn danh theo hạn lưu trữ là thao tác thủ công của ADMIN (chưa có tác vụ định kỳ); thời hạn 10 năm và cách xử lý yêu cầu xóa dữ liệu cần được pháp chế/kế toán xác nhận trước khi dùng thật. Cơ sở dữ liệu sẽ được nhóm bạn thiết kế lại sau nên lược đồ này là bản đủ dùng cho đồ án.
+- Cư dân chưa nhận thông báo tự động khi yêu cầu được duyệt/từ chối (chỉ xem trạng thái trong “Yêu cầu của tôi”).
+- Tệp biểu mẫu lưu trong CSDL (≤ 2 MB) để đơn giản hóa triển khai Docker; quy mô lớn nên chuyển sang kho đối tượng.
+
 
 ---
 

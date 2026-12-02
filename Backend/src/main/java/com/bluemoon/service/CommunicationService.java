@@ -2,17 +2,27 @@ package com.bluemoon.service;
 
 import com.bluemoon.domain.CanHo;
 import com.bluemoon.domain.PhanAnh;
+import com.bluemoon.domain.TaiKhoan;
 import com.bluemoon.domain.ThongBao;
 import com.bluemoon.dto.Requests.*;
 import com.bluemoon.dto.Responses.*;
+import com.bluemoon.dto.FieldIssue;
 import com.bluemoon.exception.ApiException;
+import com.bluemoon.exception.ValidationApiException;
 import com.bluemoon.repository.CanHoRepository;
 import com.bluemoon.repository.PhanAnhRepository;
 import com.bluemoon.repository.TaiKhoanRepository;
 import com.bluemoon.repository.ThongBaoRepository;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -24,13 +34,22 @@ public class CommunicationService {
     private final PhanAnhRepository phanAnhRepo;
     private final CanHoRepository canHoRepo;
     private final TaiKhoanRepository taiKhoanRepo;
+    private final ObjectProvider<FeedbackAiScreener> aiScreener;
+    private final int rateLimitMax;
+    private final int rateWindowMinutes;
 
     public CommunicationService(ThongBaoRepository thongBaoRepo, PhanAnhRepository phanAnhRepo,
-                                CanHoRepository canHoRepo, TaiKhoanRepository taiKhoanRepo) {
+                                CanHoRepository canHoRepo, TaiKhoanRepository taiKhoanRepo,
+                                ObjectProvider<FeedbackAiScreener> aiScreener,
+                                @Value("${app.feedback.rate-limit-max:5}") int rateLimitMax,
+                                @Value("${app.feedback.rate-window-minutes:10}") int rateWindowMinutes) {
         this.thongBaoRepo = thongBaoRepo;
         this.phanAnhRepo = phanAnhRepo;
         this.canHoRepo = canHoRepo;
         this.taiKhoanRepo = taiKhoanRepo;
+        this.aiScreener = aiScreener;
+        this.rateLimitMax = rateLimitMax;
+        this.rateWindowMinutes = rateWindowMinutes;
     }
 
     @Transactional(readOnly = true)
@@ -73,15 +92,48 @@ public class CommunicationService {
         return phanAnhRepo.findByNguoiGui(taiKhoanId).stream().map(PhanAnhRes::of).toList();
     }
 
+    /**
+     * Gửi phản ánh: kiểm tra từng trường (HTTP 422, không lưu gì nếu sai) -> giới hạn tần suất (429) -> chống trùng (422).
+     * Submit feedback: per-field validation (422, nothing saved when invalid) -> rate limit (429) -> duplicate check (422).
+     */
     @Transactional
     public PhanAnhRes submitFeedback(PhanAnhRequest r, Long taiKhoanId, CanHo canHo) {
+        List<FieldIssue> issues = new ArrayList<>(FeedbackValidator.validate(r, LocalDate.now()));
+        if (issues.isEmpty()) {
+            FeedbackAiScreener ai = aiScreener.getIfAvailable();
+            if (ai != null) issues.addAll(ai.screen(r));
+        }
+        if (!issues.isEmpty()) {
+            throw new ValidationApiException(issues);
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        long recent = phanAnhRepo.countByNguoiGuiIdAndCreatedAtAfter(taiKhoanId, now.minusMinutes(rateWindowMinutes));
+        if (recent >= rateLimitMax) {
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Bạn đã gửi " + recent + " phản ánh trong " + rateWindowMinutes
+                    + " phút qua. Vui lòng đợi một lúc rồi gửi tiếp (tối đa " + rateLimitMax + " phản ánh mỗi " + rateWindowMinutes + " phút)");
+        }
+        String title = FeedbackValidator.normalize(r.tieuDe());
+        String body = r.noiDung().strip();
+        String fingerprint = FeedbackValidator.normalize(body).toLowerCase();
+        boolean duplicate = phanAnhRepo.findRecentByNguoiGui(taiKhoanId, now.minusHours(24)).stream()
+                .anyMatch(p -> FeedbackValidator.normalize(p.getTieuDe()).equalsIgnoreCase(title)
+                        && FeedbackValidator.normalize(p.getNoiDung()).toLowerCase().equals(fingerprint));
+        if (duplicate) {
+            throw new ValidationApiException(List.of(new FieldIssue("noiDung", "DUPLICATE",
+                    "Bạn đã gửi phản ánh giống hệt trong 24 giờ qua, không cần gửi lại")));
+        }
+        TaiKhoan tk = taiKhoanRepo.findById(taiKhoanId).orElseThrow(() -> ApiException.notFound("Không tìm thấy tài khoản"));
         PhanAnh p = new PhanAnh();
-        p.setTieuDe(r.tieuDe().trim());
-        p.setNoiDung(r.noiDung().trim());
-        p.setDanhMuc(r.danhMuc());
+        p.setTieuDe(title);
+        p.setNoiDung(body);
+        p.setDanhMuc(PhanAnh.DanhMuc.valueOf(r.danhMuc().strip()));
+        p.setViTri(PhanAnh.ViTri.valueOf(r.viTri().strip()));
+        p.setNgayXayRa(r.ngayXayRa() == null || r.ngayXayRa().isBlank() ? null : LocalDate.parse(r.ngayXayRa().strip()));
         p.setTrangThai(PhanAnh.TrangThai.MOI);
         p.setCanHo(canHo);
-        p.setNguoiGui(taiKhoanRepo.findById(taiKhoanId).orElseThrow(() -> ApiException.notFound("Không tìm thấy tài khoản")));
+        p.setNguoiGui(tk);
+        p.setTenNguoiGui(tk.getHoTen());
+        p.setSoCanGui(canHo == null ? null : canHo.getSoCan());
         return PhanAnhRes.of(phanAnhRepo.save(p));
     }
 

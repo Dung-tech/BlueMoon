@@ -20,4 +20,6 @@ public interface DangKyXeRepository extends JpaRepository<DangKyXe, Long> {
     long countByLoaiXeAndDenNgayIsNull(DangKyXe.LoaiXe loaiXe);
 
     boolean existsByBienSoAndDenNgayIsNull(String bienSo);
+
+    long countByCanHoIdAndDenNgayIsNull(Long canHoId);
 }

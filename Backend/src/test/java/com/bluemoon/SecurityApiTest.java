@@ -129,7 +129,7 @@ class SecurityApiTest {
         String t = login("603", "Cudan@123");
         mvc.perform(post("/api/resident/feedback").header("Authorization", "Bearer " + t)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"tieuDe\":\"Vòi nước rò rỉ\",\"noiDung\":\"Vòi nước khu vực hành lang bị rò rỉ\",\"danhMuc\":\"KY_THUAT\"}"))
+                        .content("{\"tieuDe\":\"Vòi nước rò rỉ\",\"noiDung\":\"Vòi nước khu vực hành lang bị rò rỉ\",\"danhMuc\":\"KY_THUAT\",\"viTri\":\"HANH_LANG\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.trangThai").value("MOI"));
     }

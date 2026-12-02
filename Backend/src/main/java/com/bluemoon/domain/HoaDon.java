@@ -34,6 +34,10 @@ public class HoaDon extends Auditable {
     @JoinColumn(name = "dot_thu_id", nullable = false)
     private DotThu dotThu;
 
+    /** Tên chủ hộ tại thời điểm phát sinh / chuyển đi (chứng từ kế toán) / head-of-household name snapshot. */
+    @Column(name = "ten_chu_ho", length = 100)
+    private String tenChuHo;
+
     @Column(name = "tong_tien", nullable = false, precision = 15, scale = 2)
     private BigDecimal tongTien = BigDecimal.ZERO;
 

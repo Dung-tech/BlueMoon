@@ -2,7 +2,7 @@
 // Shared apartment explorer: floor selector → grid of apartment cards → right-hand detail drawer.
 // Mẫu thiết kế tham khảo / design references: unit-availability floor maps (REMS, Nana UI Unit Map, PG Master),
 // master–detail drawer pattern (PatternFly, UL Design System): xem docs/05-UX-Research.md.
-import { esc, date, dateTime, label, badge, num, toast } from './ui.js';
+import { esc, date, dateTime, label, badge, num, money, toast } from './ui.js';
 import { icon } from './icons.js';
 
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
@@ -13,7 +13,7 @@ const MAX_SEARCH_RESULTS = 60;
 
 /**
  * mode: 'people' | 'vehicles'
- * loadData(): Promise<{apts, residencies, vehicles, accounts}>
+ * loadData(): Promise<{apts, residencies, vehicles, accounts, moveOuts?, requests?}>
  * onAction(action, payload): Promise<boolean> — trả true nếu dữ liệu đã đổi (explorer tự tải lại).
  */
 export async function mountExplorer(root, { mode, params = {}, loadData, onAction }) {
@@ -27,6 +27,8 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
       members: by(data.residencies, 'canHoId'),
       vehicles: by(data.vehicles, 'canHoId'),
       account: new Map(data.accounts.filter((a) => a.canHoId).map((a) => [a.canHoId, a])),
+      moveOuts: by(data.moveOuts || [], 'canHoId'),
+      pending: by((data.requests || []).filter((r) => r.trangThai === 'CHO_DUYET'), 'canHoId'),
       apt: new Map(data.apts.map((c) => [c.id, c])),
       floors: new Map(),
     };
@@ -38,6 +40,8 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
   }
   const membersOf = (c) => idx.members.get(c.id) || [];
   const vehiclesOf = (c) => idx.vehicles.get(c.id) || [];
+  const moveOutsOf = (c) => idx.moveOuts.get(c.id) || [];
+  const pendingOf = (c) => idx.pending.get(c.id) || [];
   const headOf = (c) => membersOf(c).find((m) => m.laChuHo);
 
   index();
@@ -113,7 +117,8 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
     const chips = `<span class="m m-people" title="${members.length} nhân khẩu">${icon('users', 14)}${members.length}</span>
       <span class="m m-veh" title="${xm} xe máy">${icon('bike', 14)}${xm}</span>
       <span class="m m-veh" title="${ot} ô tô">${icon('car', 14)}${ot}</span>
-      ${acc ? `<span class="m acc" title="Đã có tài khoản đăng nhập">${icon('key', 13)}</span>` : ''}`;
+      ${acc ? `<span class="m acc" title="Đã có tài khoản đăng nhập">${icon('key', 13)}</span>` : ''}
+      ${pendingOf(c).length ? `<span class="m m-pend" title="${pendingOf(c).length} yêu cầu xe chờ duyệt">${icon('clock', 13)}${pendingOf(c).length}</span>` : ''}`;
     return `<button type="button" class="apt-card st-${c.trangThai} ${vacant ? 'is-vacant' : ''} ${st.sel === c.id ? 'sel' : ''}" data-apt="${c.id}" aria-pressed="${st.sel === c.id}">
       <span class="apt-top"><strong>${esc(c.soCan)}</strong><span class="pill st-${c.trangThai}">${label(c.trangThai)}</span></span>
       <span class="apt-sub">${showFloor ? 'Tầng ' + c.tang + ' · ' : ''}${num(c.dienTich)} m² · ${label(c.loaiCan)}</span>
@@ -166,7 +171,15 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
           <button class="icon-btn sm" data-ex="endMember" data-id="${m.id}" title="Kết thúc cư trú" aria-label="Kết thúc cư trú ${esc(m.hoTen)}">${icon('logout', 16)}</button></li>`).join('')}</ul>`
         : '<div class="dr-empty">Chưa có cư dân đang cư trú</div>'}</section>`;
 
-    const vehSec = `<section class="dr-sec"><div class="dr-sec-h"><h4>${icon('bike', 15)} Phương tiện <span class="count">${veh.length}</span></h4>
+    const pend = pendingOf(c);
+    const pendSec = pend.length ? `<section class="dr-sec dr-pend"><div class="dr-sec-h"><h4>${icon('clock', 15)} Yêu cầu xe chờ duyệt <span class="count">${pend.length}</span></h4></div>
+      <ul class="dr-list">${pend.map((r) => `<li><span class="veh-ic ${r.loaiXe || ''}">${icon(r.loaiXe === 'O_TO' ? 'car' : 'bike', 18)}</span>
+        <div class="grow"><strong>${esc(r.bienSo || '—')}</strong> <span class="badge info">${label(r.loaiYeuCau)}</span>${r.coTep ? ` <button class="link-btn" data-ex="reqFile" data-id="${r.id}">${icon('file', 13)} Biểu mẫu</button>` : ''}
+          <small>${esc(r.nguoiGui || '')} · ${dateTime(r.createdAt)}</small></div>
+        <button class="btn primary sm" data-ex="approveReq" data-id="${r.id}">Duyệt</button>
+        <button class="btn danger sm" data-ex="rejectReq" data-id="${r.id}">Từ chối</button></li>`).join('')}</ul></section>` : '';
+
+    const vehSec = pendSec + `<section class="dr-sec"><div class="dr-sec-h"><h4>${icon('bike', 15)} Phương tiện <span class="count">${veh.length}</span></h4>
         <button class="btn ghost sm" data-ex="addVehicle" data-apt="${c.id}">${icon('plus', 14)} Đăng ký xe</button></div>
       ${veh.length ? `<ul class="dr-list">${veh.map((v) => `<li>
           <span class="veh-ic ${v.loaiXe}">${icon(v.loaiXe === 'O_TO' ? 'car' : 'bike', 18)}</span>
@@ -176,12 +189,28 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
           <button class="icon-btn sm danger" data-ex="endVehicle" data-id="${v.id}" title="Hủy đăng ký" aria-label="Hủy đăng ký xe ${esc(v.bienSo)}">${icon('trash', 16)}</button></li>`).join('')}</ul>`
         : '<div class="dr-empty">Chưa đăng ký phương tiện</div>'}</section>`;
 
+    // Chuyển đi + lịch sử / move-out + history
+    const nothing = !members.length && !veh.length && !acc;
+    const outs = moveOutsOf(c);
+    const moveSec = `<section class="dr-sec dr-danger"><div class="dr-sec-h"><h4>${icon('door', 15)} Chuyển đi / Trả căn</h4></div>
+      ${nothing ? '<p class="hint">Căn hộ đang trống, không có gì để kết thúc.</p>'
+        : '<p class="hint">Kết thúc cư trú và xe, xóa tài khoản đăng nhập, đưa căn về “Trống”. Hóa đơn và thanh toán vẫn được giữ theo căn hộ.</p>'}
+      <div class="dr-actions"><button class="btn danger sm" data-ex="moveOut" data-apt="${c.id}" ${nothing ? 'disabled' : ''}>${icon('door', 14)} Chuyển đi…</button></div>
+      ${outs.length ? `<details class="dr-hist"><summary>${icon('history', 14)} Lịch sử chuyển đi <span class="count">${outs.length}</span></summary>
+        <ul class="dr-list">${outs.map((o) => `<li class="mo ${o.daAnDanh ? 'anon' : ''}">
+          <div class="grow"><strong>${date(o.ngayChuyenDi)}</strong> · ${esc(o.tenChuHo || '—')}
+            ${o.xacNhanNo === 'BAO_LUU_NO' ? `<span class="badge warn" title="${esc(o.ghiChuNo || '')}">Bảo lưu nợ ${money(o.noConLai)}</span>` : '<span class="badge ok">Không còn nợ</span>'}
+            ${o.daAnDanh ? '<span class="badge muted">Đã ẩn danh</span>' : ''}
+            <small>Kết thúc ${o.soCuTruKetThuc} cư trú · ${o.soXeKetThuc} xe${o.soYeuCauXeHuy ? ' · từ chối ' + o.soYeuCauXeHuy + ' yêu cầu xe' : ''}${o.taiKhoanDaXoa ? ' · xóa TK ' + esc(o.taiKhoanDaXoa) : ''} · bởi ${esc(o.nguoiThucHien || '—')}</small>
+            <small>${o.daAnDanh ? 'Ẩn danh ' + dateTime(o.ngayAnDanh) + ' — ' + label(o.lyDoAnDanh) : 'Lưu trữ chứng từ đến ' + date(o.hanLuuTru) + (o.daHetHanLuuTru ? ' (đã hết hạn)' : '')}</small></div>
+          ${o.daAnDanh ? '' : `<button class="btn ghost sm" data-ex="anonymise" data-id="${o.id}" title="Ẩn CCCD, số điện thoại, họ tên của cư dân đã chuyển đi">${icon('shield', 14)} Ẩn danh dữ liệu</button>`}</li>`).join('')}</ul></details>` : ''}</section>`;
+
     el.hidden = false;
     el.setAttribute('aria-label', 'Chi tiết căn ' + c.soCan);
     el.innerHTML = `<div class="dr-head"><div><h3>Căn ${esc(c.soCan)}</h3>
         <small>Tầng ${c.tang} · ${num(c.dienTich)} m² · ${label(c.loaiCan)}</small></div>
         ${badge(c.trangThai)}<button class="icon-btn" data-ex="close" aria-label="Đóng chi tiết">${icon('x', 18)}</button></div>
-      <div class="dr-body">${mode === 'vehicles' ? vehSec + membersSec : membersSec + vehSec}${accountSec}</div>`;
+      <div class="dr-body">${mode === 'vehicles' ? vehSec + membersSec : membersSec + vehSec}${accountSec}${moveSec}</div>`;
     if (focus) el.querySelector('[data-ex=close]').focus();
   }
 
@@ -234,7 +263,9 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
       id: b.dataset.id ? Number(b.dataset.id) : null,
       apt,
       members: apt ? membersOf(apt) : [],
-      row: b.dataset.ex === 'editVehicle' ? data.vehicles.find((r) => String(r.id) === b.dataset.id) : undefined,
+      row: b.dataset.ex === 'editVehicle' ? data.vehicles.find((r) => String(r.id) === b.dataset.id)
+        : /Req$|reqFile/.test(b.dataset.ex) ? (data.requests || []).find((r) => String(r.id) === b.dataset.id)
+          : b.dataset.ex === 'anonymise' ? (data.moveOuts || []).find((r) => String(r.id) === b.dataset.id) : undefined,
     };
     b.disabled = true;
     try {

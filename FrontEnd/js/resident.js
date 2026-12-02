@@ -1,7 +1,7 @@
 // resident.js — Cổng cư dân / Resident portal
-import { api } from './api.js';
+import { api, openFile } from './api.js';
 import { requireRole } from './auth.js';
-import { $, esc, money, num, date, dateTime, label, badge, options, table, toast, shell, groupedLines, formModal, infoModal } from './ui.js';
+import { $, esc, money, num, date, dateTime, label, badge, options, table, toast, shell, groupedLines, formModal, infoModal, confirmBox, clearFieldErrors, showFieldErrors } from './ui.js';
 import { icon } from './icons.js';
 
 const user = requireRole('RESIDENT', 'ADMIN');
@@ -60,17 +60,102 @@ async function invoices(view) {
     ], pays, 'Chưa có thanh toán')}</div>`;
 }
 
+const FILE_ACCEPT = '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg';
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** Gửi yêu cầu xe (multipart: có thể kèm tệp biểu mẫu) / submit a vehicle request */
+function sendVehicleRequest(v, extra = {}) {
+  const fd = new FormData();
+  const all = { ...v, ...extra };
+  Object.entries(all).forEach(([k, val]) => { if (val !== null && val !== undefined && val !== '' && k !== 'tep') fd.append(k, val); });
+  if (all.tep) fd.append('tep', all.tep);
+  return api('/api/resident/vehicle-requests', { method: 'POST', body: fd });
+}
+
 async function vehicles(view) {
-  const list = await api('/api/resident/vehicles');
-  view.innerHTML = `<p class="hint">Phí gửi xe: xe máy 70.000 đ/tháng · ô tô 1.200.000 đ/tháng. Liên hệ Ban quản trị để đăng ký/hủy đăng ký xe.</p>
-    ${table([
-      { label: 'Biển số', render: (r) => `<strong>${esc(r.bienSo)}</strong>` },
-      { label: 'Loại', render: (r) => label(r.loaiXe) },
-      { label: 'Hãng', render: (r) => esc(r.hangXe || '') },
-      { label: 'Màu', render: (r) => esc(r.mauXe || '') },
-      { label: 'Chủ xe', render: (r) => esc(r.chuXe || '') },
-      { label: 'Từ ngày', render: (r) => date(r.tuNgay) },
-    ], list, 'Chưa đăng ký phương tiện')}`;
+  const [list, reqs, apt] = await Promise.all([api('/api/resident/vehicles'), api('/api/resident/vehicle-requests'), api('/api/resident/apartment')]);
+  const pendingByVehicle = new Set(reqs.filter((r) => r.trangThai === 'CHO_DUYET' && r.dangKyXeId).map((r) => r.dangKyXeId));
+  const pending = reqs.filter((r) => r.trangThai === 'CHO_DUYET');
+  const recent = reqs.slice(0, 5);
+  const older = reqs.slice(5);
+  const reqCard = (r) => `<li class="rq-mine st-${r.trangThai}">
+      <div class="grow"><strong>${esc(r.bienSo || '—')}</strong> <span class="badge info">${label(r.loaiYeuCau)}</span> ${badge(r.trangThai)}
+        <small>${dateTime(r.createdAt)}${r.coTep ? ' · có biểu mẫu đính kèm' : ''}${r.ghiChu ? ' · ' + esc(r.ghiChu) : ''}</small>
+        ${r.lyDoTuChoi ? `<small class="rq-reason">${icon('info', 13)} Lý do từ chối: ${esc(r.lyDoTuChoi)}</small>` : ''}
+        ${r.trangThai === 'DA_DUYET' && r.ngayDuyet ? `<small>Được duyệt ${dateTime(r.ngayDuyet)}</small>` : ''}</div>
+      ${r.coTep ? `<button class="icon-btn sm" data-act="file" data-id="${r.id}" title="Xem biểu mẫu đã tải lên" aria-label="Xem biểu mẫu">${icon('file', 16)}</button>` : ''}
+      ${r.trangThai === 'CHO_DUYET' ? `<button class="btn ghost sm" data-act="withdraw" data-id="${r.id}">Rút lại</button>` : ''}</li>`;
+
+  view.innerHTML = `<div class="callout">${icon('info', 18)}<div>Phí gửi xe: xe máy 70.000 đ/tháng · ô tô 1.200.000 đ/tháng.
+      Đăng ký mới, gia hạn hoặc hủy xe đều cần <strong>Ban quản trị duyệt</strong> mới có hiệu lực; gia hạn phải đính kèm biểu mẫu đã điền (PDF/PNG/JPG, ≤ 2 MB).</div></div>
+    <div class="toolbar"><strong>${list.length} xe đang đăng ký</strong>${pending.length ? `<span class="badge warn">${pending.length} yêu cầu chờ duyệt</span>` : ''}
+      <span class="spacer"></span><button class="btn primary" data-act="new">${icon('plus', 15)} Đăng ký xe mới</button></div>
+    <div class="veh-grid">${list.map((r) => `<article class="veh-card">
+        <div class="veh-top"><span class="veh-ic ${r.loaiXe}">${icon(r.loaiXe === 'O_TO' ? 'car' : 'bike', 20)}</span>
+          <div class="grow"><strong>${esc(r.bienSo)}</strong><small>${label(r.loaiXe)}${r.hangXe ? ' · ' + esc(r.hangXe) : ''}${r.mauXe ? ' · ' + esc(r.mauXe) : ''}</small></div></div>
+        <dl class="rq-meta"><dt>Chủ xe</dt><dd>${esc(r.chuXe || '—')}</dd><dt>Đăng ký từ</dt><dd>${date(r.tuNgay)}</dd>
+          <dt>Hiệu lực đến</dt><dd>${r.hetHan ? date(r.hetHan) : 'Chưa ghi nhận gia hạn'}</dd></dl>
+        <div class="veh-actions">${pendingByVehicle.has(r.id) ? `<span class="badge warn">${icon('clock', 12)} Đang chờ duyệt</span>`
+          : `<button class="btn ghost sm" data-act="renew" data-id="${r.id}">${icon('upload', 14)} Gia hạn</button><button class="btn danger sm" data-act="cancel" data-id="${r.id}">Hủy đăng ký</button>`}</div>
+      </article>`).join('') || '<div class="empty">Chưa đăng ký phương tiện</div>'}</div>
+    <div class="card"><h3>Yêu cầu của tôi</h3>
+      ${reqs.length ? `<ul class="dr-list">${recent.map(reqCard).join('')}</ul>
+        ${older.length ? `<details class="dr-hist"><summary>Xem thêm ${older.length} yêu cầu cũ hơn</summary><ul class="dr-list">${older.map(reqCard).join('')}</ul></details>` : ''}`
+        : '<div class="empty">Bạn chưa gửi yêu cầu nào</div>'}</div>`;
+
+  const byId = (id) => list.find((x) => String(x.id) === id);
+  const done = (msg) => { toast(msg); return vehicles(view); };
+  view.onclick = async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    try {
+      switch (b.dataset.act) {
+        case 'new': {
+          const ok = await formModal('Đăng ký xe mới', [
+            { name: 'bienSo', label: 'Biển số', required: true, placeholder: 'VD: 29B1-123.45' },
+            { name: 'loaiXe', label: 'Loại xe', type: 'select', options: ['XE_MAY', 'O_TO'], required: true, value: 'XE_MAY' },
+            { name: 'hangXe', label: 'Hãng xe' }, { name: 'mauXe', label: 'Màu' },
+            { name: 'cuDanId', label: 'Chủ xe (thành viên của hộ)', type: 'select', options: apt.thanhVien.map((m) => [m.cuDanId, m.hoTen]), full: true },
+            { name: 'ghiChu', label: 'Ghi chú cho Ban quản trị', full: true },
+            { name: 'tep', label: 'Biểu mẫu / giấy tờ xe (không bắt buộc)', type: 'file', accept: FILE_ACCEPT, full: true, hint: 'PDF, PNG hoặc JPG, tối đa 2 MB' },
+          ], { submitText: 'Gửi yêu cầu', onSubmit: (v) => sendVehicleRequest(v, { loaiYeuCau: 'DANG_KY_MOI' }) });
+          if (ok) await done('Đã gửi yêu cầu — chờ Ban quản trị duyệt');
+          break;
+        }
+        case 'renew': {
+          const x = byId(b.dataset.id);
+          const ok = await formModal(`Gia hạn xe ${x.bienSo}`, [
+            { type: 'html', html: '<p class="hint">Điền biểu mẫu gia hạn gửi xe (nhận tại văn phòng Ban quản trị), chụp hoặc quét rồi tải lên.</p>' },
+            { name: 'tep', label: 'Biểu mẫu gia hạn đã điền', type: 'file', accept: FILE_ACCEPT, required: true, full: true, hint: 'PDF, PNG hoặc JPG, tối đa 2 MB' },
+            { name: 'ghiChu', label: 'Ghi chú', full: true },
+          ], { submitText: 'Gửi yêu cầu gia hạn', onSubmit: (v) => sendVehicleRequest(v, { loaiYeuCau: 'GIA_HAN', dangKyXeId: x.id }) });
+          if (ok) await done('Đã gửi yêu cầu gia hạn — chờ duyệt');
+          break;
+        }
+        case 'cancel': {
+          const x = byId(b.dataset.id);
+          const ok = await formModal(`Hủy đăng ký xe ${x.bienSo}`, [
+            { type: 'html', html: '<p>Xe vẫn được tính phí cho tới khi Ban quản trị duyệt yêu cầu hủy.</p>' },
+            { name: 'ghiChu', label: 'Lý do / ghi chú', full: true },
+          ], { submitText: 'Gửi yêu cầu hủy', onSubmit: (v) => sendVehicleRequest(v, { loaiYeuCau: 'HUY', dangKyXeId: x.id }) });
+          if (ok) await done('Đã gửi yêu cầu hủy — chờ duyệt');
+          break;
+        }
+        case 'withdraw':
+          if (await confirmBox('Rút lại yêu cầu này?')) {
+            await api(`/api/resident/vehicle-requests/${b.dataset.id}/cancel`, { method: 'POST' });
+            await done('Đã rút lại yêu cầu');
+          }
+          break;
+        case 'file':
+          await openFile(`/api/resident/vehicle-requests/${b.dataset.id}/file`);
+          break;
+        default:
+      }
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+  };
 }
 
 async function notifications(view) {
@@ -85,27 +170,43 @@ async function feedback(view) {
   const fb = await api('/api/resident/feedback');
   view.innerHTML = `<div class="grid-2">
     <div class="card"><h3>Gửi phản ánh tới Ban quản trị</h3>
-      <p class="hint">Phản ánh chỉ Ban quản trị xem được.</p>
-      <form id="fbForm" class="form-grid">
-        <label class="field full"><span>Tiêu đề *</span><input name="tieuDe" required maxlength="200"></label>
-        <label class="field full"><span>Danh mục *</span><select name="danhMuc">${options(['KY_THUAT', 'VE_SINH', 'AN_NINH', 'THU_PHI', 'KHAC'], 'KY_THUAT')}</select></label>
-        <label class="field full"><span>Nội dung *</span><textarea name="noiDung" rows="4" required maxlength="4000"></textarea></label>
+      <p class="hint">Phản ánh chỉ Ban quản trị xem được. Hãy mô tả cụ thể (ở đâu, chuyện gì, khi nào) để được xử lý nhanh; phản ánh không hợp lệ sẽ không được lưu.</p>
+      <form id="fbForm" class="form-grid" novalidate>
+        <label class="field" data-field="danhMuc"><span>Danh mục *</span><select name="danhMuc">${options(['KY_THUAT', 'VE_SINH', 'AN_NINH', 'THU_PHI', 'KHAC'], '', '— Chọn danh mục —')}</select></label>
+        <label class="field" data-field="viTri"><span>Vị trí xảy ra *</span><select name="viTri">${options(['TRONG_CAN_HO', 'HANH_LANG', 'THANG_MAY', 'HAM_XE', 'SANH_CHUNG', 'KHAC'], '', '— Chọn vị trí —')}</select></label>
+        <label class="field full" data-field="tieuDe"><span>Tiêu đề *</span><input name="tieuDe" maxlength="200" placeholder="VD: Đèn hành lang tầng 12 bị hỏng"></label>
+        <label class="field full" data-field="noiDung"><span>Nội dung *</span><textarea name="noiDung" rows="5" maxlength="2000" placeholder="Mô tả cụ thể sự việc, mức độ ảnh hưởng…"></textarea><small class="field-hint" id="fbCount">0 / 2000</small></label>
+        <label class="field" data-field="ngayXayRa"><span>Ngày xảy ra (không bắt buộc)</span><input name="ngayXayRa" type="date" max="${today()}"></label>
+        <div class="form-error full" id="fbErr" hidden></div>
         <div class="form-actions full"><button class="btn primary" type="submit">Gửi phản ánh</button></div>
       </form></div>
     <div class="card"><h3>Phản ánh của tôi</h3>
       <div class="list">${fb.map((p) => `<details class="note acc-note"><summary>${badge(p.trangThai)}<strong>${esc(p.tieuDe)}</strong>
-        <span class="spacer"></span><small>${dateTime(p.createdAt)}</small></summary><p>${esc(p.noiDung)}</p>
+        <span class="spacer"></span><small>${dateTime(p.createdAt)}</small></summary>
+        <p class="hint">${label(p.danhMuc)} · ${label(p.viTri)}${p.ngayXayRa ? ' · xảy ra ' + date(p.ngayXayRa) : ''}</p><p>${esc(p.noiDung)}</p>
         ${p.phanHoi ? `<p class="reply">↳ Ban quản trị: ${esc(p.phanHoi)}</p>` : ''}</details>`).join('') || '<div class="empty">Bạn chưa gửi phản ánh nào</div>'}</div>
     </div></div>`;
-  $('#fbForm').addEventListener('submit', async (e) => {
+  const f = $('#fbForm');
+  const errBox = $('#fbErr');
+  f.noiDung.addEventListener('input', () => { $('#fbCount').textContent = `${f.noiDung.value.length} / 2000`; });
+  f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = e.target;
+    const btn = f.querySelector('[type=submit]');
+    btn.disabled = true;
+    errBox.hidden = true;
+    clearFieldErrors(f);
     try {
-      await api('/api/resident/feedback', { method: 'POST', body: { tieuDe: f.tieuDe.value.trim(), danhMuc: f.danhMuc.value, noiDung: f.noiDung.value.trim() } });
+      await api('/api/resident/feedback', { method: 'POST', body: {
+        danhMuc: f.danhMuc.value, viTri: f.viTri.value, tieuDe: f.tieuDe.value.trim(), noiDung: f.noiDung.value.trim(), ngayXayRa: f.ngayXayRa.value,
+      } });
       toast('Đã gửi phản ánh');
       feedback(view);
     } catch (err) {
-      toast(err.message, 'bad');
+      errBox.hidden = false;
+      if (err.status === 422 && showFieldErrors(f, err)) errBox.textContent = 'Phản ánh chưa được gửi (chưa lưu). Vui lòng sửa các ô được đánh dấu rồi gửi lại.';
+      else errBox.textContent = err.message; // 429: gửi quá nhanh; lỗi khác
+      toast(err.status === 429 ? 'Bạn gửi quá nhanh, vui lòng thử lại sau' : 'Phản ánh chưa được gửi', 'bad');
+      btn.disabled = false;
     }
   });
 }

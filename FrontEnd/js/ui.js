@@ -41,13 +41,18 @@ export const LABELS = {
   KY_THUAT: 'Kỹ thuật', VE_SINH: 'Vệ sinh', AN_NINH: 'An ninh',
   MOI: 'Mới', DANG_XU_LY: 'Đang xử lý', DA_XU_LY: 'Đã xử lý', TU_CHOI: 'Từ chối',
   ADMIN: 'Ban quản trị', RESIDENT: 'Cư dân',
+  CHO_DUYET: 'Chờ duyệt', DA_DUYET: 'Đã duyệt', DA_HUY: 'Đã rút lại',
+  DANG_KY_MOI: 'Đăng ký mới', GIA_HAN: 'Gia hạn', HUY: 'Hủy đăng ký',
+  TRONG_CAN_HO: 'Trong căn hộ', HANH_LANG: 'Hành lang', THANG_MAY: 'Thang máy', HAM_XE: 'Hầm xe', SANH_CHUNG: 'Sảnh / khu chung',
+  KHONG_NO: 'Không còn nợ', BAO_LUU_NO: 'Bảo lưu công nợ',
+  HET_THOI_HAN_LUU_TRU: 'Hết thời hạn lưu trữ', YEU_CAU_NGHI_DINH_13: 'Yêu cầu theo NĐ 13/2023',
 };
 export const label = (v) => LABELS[v] || v || '—';
 
 const BADGE = {
   DA_NOP: 'ok', DA_XU_LY: 'ok', DANG_O: 'ok', MO: 'ok', THUONG_TRU: 'ok',
   NOP_MOT_PHAN: 'warn', DANG_XU_LY: 'warn', CHO_THUE: 'info', TAM_TRU: 'info', SU_KIEN: 'info',
-  CHUA_NOP: 'bad', KHAN_CAP: 'bad', TU_CHOI: 'bad', TAM_VANG: 'warn', MOI: 'info', DONG: 'muted', TRONG: 'muted',
+  CHUA_NOP: 'bad', KHAN_CAP: 'bad', TU_CHOI: 'bad', CHO_DUYET: 'warn', DA_DUYET: 'ok', DA_HUY: 'muted', TAM_VANG: 'warn', MOI: 'info', DONG: 'muted', TRONG: 'muted',
 };
 export const badge = (v) => `<span class="badge ${BADGE[v] || ''}">${esc(label(v))}</span>`;
 
@@ -83,11 +88,11 @@ export function table(columns, rows, empty = 'Không có dữ liệu') {
  * Hộp thoại form. fields: [{name,label,type,value,options,required,step,min,max,full}]
  * Trả về Promise giá trị hoặc null nếu hủy / returns Promise of values or null.
  */
-export function formModal(title, fields, { submitText = 'Lưu', onSubmit } = {}) {
+export function formModal(title, fields, { submitText = 'Lưu', onSubmit, wide = false } = {}) {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
-    overlay.innerHTML = `<div class="modal" role="dialog" aria-modal="true">
+    overlay.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">
       <div class="modal-head"><h3>${esc(title)}</h3><button class="icon-btn" data-close aria-label="Đóng">${icon('x')}</button></div>
       <form class="form-grid">${fields.map(fieldHtml).join('')}
         <div class="form-actions full"><button type="button" class="btn ghost" data-close>Hủy</button>
@@ -105,6 +110,7 @@ export function formModal(title, fields, { submitText = 'Lưu', onSubmit } = {})
       for (const f of fields) {
         if (f.type === 'html') continue;
         const input = form.elements[f.name];
+        if (f.type === 'file') { values[f.name] = input.files[0] || null; continue; }
         let v = f.type === 'checkbox' ? input.checked : input.value.trim();
         if (v === '' && f.type !== 'checkbox') v = null;
         if (v !== null && f.type === 'number') v = Number(v);
@@ -113,19 +119,52 @@ export function formModal(title, fields, { submitText = 'Lưu', onSubmit } = {})
       if (!onSubmit) return close(values);
       const btn = form.querySelector('[type=submit]');
       btn.disabled = true;
+      clearFieldErrors(form);
       try {
         const result = await onSubmit(values);
         close(result ?? values);
       } catch (err) {
         const box = form.querySelector('.form-error');
         box.hidden = false;
-        box.textContent = err.message;
+        box.textContent = showFieldErrors(form, err) ? 'Vui lòng kiểm tra lại các ô được đánh dấu.' : err.message;
         btn.disabled = false;
       }
     });
     const first = form.querySelector('input,select,textarea');
     if (first) first.focus();
   });
+}
+
+/** Xóa lỗi theo ô / clear inline field errors */
+export function clearFieldErrors(form) {
+  form.querySelectorAll('.field-err').forEach((e) => e.remove());
+  form.querySelectorAll('[aria-invalid]').forEach((e) => e.removeAttribute('aria-invalid'));
+  form.querySelectorAll('.has-err').forEach((e) => e.classList.remove('has-err'));
+}
+
+/**
+ * Hiện lỗi 422 {errors:[{field,message}]} ngay dưới từng ô [data-field].
+ * Trả true nếu có ít nhất một lỗi gắn được vào ô / returns true if any error was attached to a field.
+ */
+export function showFieldErrors(form, err) {
+  clearFieldErrors(form);
+  let shown = 0;
+  let first = null;
+  for (const e of (err && err.errors) || []) {
+    const wrap = form.querySelector(`[data-field="${e.field}"]`);
+    if (!wrap) continue;
+    const msg = document.createElement('em');
+    msg.className = 'field-err';
+    msg.setAttribute('role', 'alert');
+    msg.textContent = e.message;
+    wrap.appendChild(msg);
+    wrap.classList.add('has-err');
+    const input = wrap.querySelector('input,select,textarea');
+    if (input) { input.setAttribute('aria-invalid', 'true'); first = first || input; }
+    shown++;
+  }
+  if (first) first.focus();
+  return shown > 0;
 }
 
 function fieldHtml(f) {
@@ -139,13 +178,15 @@ function fieldHtml(f) {
   } else if (f.type === 'textarea') {
     input = `<textarea name="${f.name}" rows="4" ${req}>${esc(v)}</textarea>`;
   } else if (f.type === 'checkbox') {
-    return `<label class="check ${cls}"><input type="checkbox" name="${f.name}" ${v ? 'checked' : ''}> ${esc(f.label)}</label>`;
+    return `<label class="check ${cls}" data-field="${f.name}"><input type="checkbox" name="${f.name}" ${v ? 'checked' : ''}> ${esc(f.label)}</label>`;
+  } else if (f.type === 'file') {
+    input = `<input name="${f.name}" type="file" ${f.accept ? `accept="${f.accept}"` : ''} ${req}>`;
   } else {
     input = `<input name="${f.name}" type="${f.type || 'text'}" value="${esc(v)}" ${req}
       ${f.step ? `step="${f.step}"` : ''} ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''}
       ${f.placeholder ? `placeholder="${esc(f.placeholder)}"` : ''}>`;
   }
-  return `<label class="field ${cls}"><span>${esc(f.label)}${f.required ? ' *' : ''}</span>${input}</label>`;
+  return `<label class="field ${cls}" data-field="${f.name}"><span>${esc(f.label)}${f.required ? ' *' : ''}</span>${input}${f.hint ? `<small class="field-hint">${esc(f.hint)}</small>` : ''}</label>`;
 }
 
 export function infoModal(title, html) {

@@ -33,9 +33,11 @@ function headers(json = true) {
 
 async function handleError(res) {
   let message = `Lỗi ${res.status}`;
+  let errors = [];
   try {
     const data = await res.json();
     if (data && data.message) message = data.message;
+    if (data && Array.isArray(data.errors)) errors = data.errors;
   } catch { /* không phải JSON */ }
   if (res.status === 403 && /PASSWORD_CHANGE_REQUIRED/.test(message) && !location.pathname.endsWith('change-password.html')) {
     location.href = 'change-password.html';
@@ -46,15 +48,17 @@ async function handleError(res) {
   }
   const err = new Error(message);
   err.status = res.status;
+  err.errors = errors; // 422: [{field, code, message}] để hiện lỗi theo từng ô nhập
   throw err;
 }
 
 /** Gọi API JSON / call a JSON endpoint */
 export async function api(path, { method = 'GET', body } = {}) {
+  const multipart = typeof FormData !== 'undefined' && body instanceof FormData; // trình duyệt tự đặt boundary
   const res = await fetch(API_BASE + path, {
     method,
-    headers: headers(body !== undefined),
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: headers(body !== undefined && !multipart),
+    body: body === undefined ? undefined : multipart ? body : JSON.stringify(body),
   });
   if (!res.ok) await handleError(res);
   if (res.status === 204) return null;
@@ -75,6 +79,15 @@ export async function download(path, filename) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Mở tệp đính kèm (cần JWT) trong tab mới / open an authenticated attachment in a new tab */
+export async function openFile(path) {
+  const res = await fetch(API_BASE + path, { headers: headers(false) });
+  if (!res.ok) await handleError(res);
+  const url = URL.createObjectURL(await res.blob());
+  window.open(url, '_blank', 'noopener');
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 /** Tạo query string bỏ giá trị rỗng / build query string skipping empty values */

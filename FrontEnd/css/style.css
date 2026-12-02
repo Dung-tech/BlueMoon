@@ -372,3 +372,52 @@ details.acc-note > .row-actions { padding: 0 14px 12px 34px; }
 .cred dd { margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 17px; font-weight: 700; }
 .cred .warn-line { margin: 12px 0 0; color: var(--warn); font-weight: 600; display: flex; gap: 8px; align-items: flex-start; }
 .first-login .login-card .lead { display: flex; gap: 10px; align-items: flex-start; background: var(--warn-soft); color: #7a4a00; border-radius: 10px; padding: 10px 12px; margin: 14px 0 0; }
+
+/* ===== P4/P5: chuyển đi, yêu cầu xe, kiểm tra biểu mẫu / move-out, vehicle requests, form validation ===== */
+.field-err { color: var(--bad); font-style: normal; font-size: 12.5px; font-weight: 600; display: block; }
+.field-hint { color: var(--muted); font-size: 12px; font-weight: 400; }
+.field.has-err input, .field.has-err select, .field.has-err textarea { border-color: var(--bad); background: #fff8f8; }
+.field input[type=file] { padding: 7px 10px; background: #fff; }
+.count.warn { background: var(--warn-soft); color: var(--warn); }
+.tab .count { margin-left: 6px; }
+.link-btn { border: 0; background: none; color: var(--primary); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0 2px; display: inline-flex; align-items: center; gap: 3px; }
+.link-btn:hover { text-decoration: underline; }
+.apt-meta .m-pend { color: var(--warn); }
+.dr-list li small { display: block; color: var(--muted); }
+.dr-pend { background: var(--warn-soft); margin: 8px -16px 0; padding: 12px 16px; border-bottom: 1px solid #f1d8a8; }
+.dr-pend .dr-list li { background: #fff; }
+.dr-danger .hint { margin-bottom: 8px; }
+.dr-hist { margin-top: 10px; }
+.dr-hist summary { cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; }
+.dr-hist .dr-list { margin-top: 6px; }
+.dr-list li.mo.anon { background: #f6f7fa; color: var(--muted); }
+.dr-list li.mo { align-items: flex-start; }
+.checklist { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.checklist li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; background: var(--ok-soft); color: #1e5f2b; }
+.checklist li.warn { background: var(--warn-soft); color: #7a4a00; }
+.checklist li .ic { flex: none; margin-top: 2px; }
+table.mini th, table.mini td { padding: 6px 10px; font-size: 13px; }
+.callout { display: flex; gap: 10px; align-items: flex-start; background: var(--info-soft); color: #134b7a; border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+.callout .ic { flex: none; margin-top: 2px; }
+
+/* Hàng đợi yêu cầu xe / request queue */
+.rq { display: flex; flex-direction: column; gap: 12px; }
+.rq-floor h4 { margin: 14px 0 8px; display: flex; align-items: center; gap: 8px; }
+.rq-grid, .veh-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.rq-card, .veh-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: var(--shadow); }
+.rq-card.st-CHO_DUYET { border-left: 4px solid var(--warn); }
+.rq-card.st-DA_DUYET { border-left: 4px solid var(--ok); }
+.rq-card.st-TU_CHOI { border-left: 4px solid var(--bad); }
+.rq-card header { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.rq-apt { margin-right: auto; font-size: 15px; }
+.rq-plate, .veh-top { display: flex; gap: 10px; align-items: center; }
+.rq-plate strong, .veh-top strong { font-size: 16px; letter-spacing: .3px; }
+.rq-plate small, .veh-top small { display: block; color: var(--muted); }
+.rq-meta { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+.rq-meta dt { color: var(--muted); }
+.rq-meta dd { margin: 0; overflow-wrap: anywhere; }
+.rq-reason { margin: 0; color: var(--bad); background: var(--bad-soft); border-radius: 8px; padding: 6px 10px; font-size: 13px; display: flex; gap: 6px; align-items: flex-start; }
+.rq-card footer { display: flex; gap: 8px; align-items: center; margin-top: auto; }
+.rq-more { text-align: center; margin: 8px 0 16px; }
+.veh-actions { display: flex; gap: 8px; margin-top: auto; align-items: center; }
+.rq-mine small.rq-reason { display: flex; background: var(--bad-soft); padding: 4px 8px; border-radius: 8px; color: var(--bad); margin-top: 4px; gap: 6px; }

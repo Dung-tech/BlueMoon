@@ -19,4 +19,6 @@ public interface TaiKhoanRepository extends JpaRepository<TaiKhoan, Long> {
     boolean existsByCanHoId(Long canHoId);
 
     boolean existsByCuDanId(Long cuDanId);
+
+    Optional<TaiKhoan> findByCanHoId(Long canHoId);
 }

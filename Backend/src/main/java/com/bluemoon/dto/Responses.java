@@ -55,12 +55,13 @@ public final class Responses {
 
     public record DangKyXeRes(Long id, Long canHoId, String soCan, Long cuDanId, String chuXe, String bienSo,
                               DangKyXe.LoaiXe loaiXe, String hangXe, String mauXe, LocalDate tuNgay,
-                              LocalDate denNgay) {
+                              LocalDate denNgay, LocalDate hetHan) {
         public static DangKyXeRes of(DangKyXe x) {
             return new DangKyXeRes(x.getId(), x.getCanHo().getId(), x.getCanHo().getSoCan(),
                     x.getCuDan() == null ? null : x.getCuDan().getId(),
                     x.getCuDan() == null ? null : x.getCuDan().getHoTen(),
-                    x.getBienSo(), x.getLoaiXe(), x.getHangXe(), x.getMauXe(), x.getTuNgay(), x.getDenNgay());
+                    x.getBienSo(), x.getLoaiXe(), x.getHangXe(), x.getMauXe(), x.getTuNgay(), x.getDenNgay(),
+                    x.getHetHan());
         }
     }
 
@@ -134,11 +135,14 @@ public final class Responses {
 
     public record PhanAnhRes(Long id, String tieuDe, String noiDung, PhanAnh.DanhMuc danhMuc,
                              PhanAnh.TrangThai trangThai, String phanHoi, String soCan, String nguoiGui,
-                             LocalDateTime createdAt, LocalDateTime updatedAt) {
+                             LocalDateTime createdAt, LocalDateTime updatedAt,
+                             PhanAnh.ViTri viTri, LocalDate ngayXayRa) {
         public static PhanAnhRes of(PhanAnh p) {
+            String sender = p.getNguoiGui() != null ? p.getNguoiGui().getHoTen()
+                    : (p.getTenNguoiGui() != null ? p.getTenNguoiGui() : "Cư dân đã chuyển đi");
+            String soCan = p.getCanHo() != null ? p.getCanHo().getSoCan() : p.getSoCanGui();
             return new PhanAnhRes(p.getId(), p.getTieuDe(), p.getNoiDung(), p.getDanhMuc(), p.getTrangThai(),
-                    p.getPhanHoi(), p.getCanHo() == null ? null : p.getCanHo().getSoCan(),
-                    p.getNguoiGui().getHoTen(), p.getCreatedAt(), p.getUpdatedAt());
+                    p.getPhanHoi(), soCan, sender, p.getCreatedAt(), p.getUpdatedAt(), p.getViTri(), p.getNgayXayRa());
         }
     }
 
@@ -172,6 +176,54 @@ public final class Responses {
     }
 
     public record DongGopKetQua(ThanhToanRes thanhToan, QuyRes quy) {
+    }
+
+    /** Kết quả kiểm tra trước khi chuyển đi / move-out checklist. */
+    public record MoveOutCheck(Long canHoId, String soCan, String tenChuHo, int soCuTruDangO, int soXeDangDangKy,
+                               int soYeuCauXeChoDuyet, boolean coTaiKhoan, String tenDangNhap,
+                               int soHoaDonNo, BigDecimal noConLai, List<HoaDonNo> hoaDonNo,
+                               boolean coTheChuyenDi, String lyDoKhongThe) {
+    }
+
+    public record HoaDonNo(Long id, String maHoaDon, String dot, BigDecimal tongTien, BigDecimal daThanhToan,
+                           BigDecimal conLai) {
+    }
+
+    public record ChuyenDiRes(Long id, Long canHoId, String soCan, String tenChuHo, LocalDate ngayChuyenDi,
+                              BigDecimal noConLai, int soHoaDonNo, ChuyenDi.XacNhanNo xacNhanNo, String ghiChuNo,
+                              int soCuTruKetThuc, int soXeKetThuc, int soYeuCauXeHuy, String taiKhoanDaXoa,
+                              String nguoiThucHien, LocalDate hanLuuTru, boolean daHetHanLuuTru, int soCuDan,
+                              boolean daAnDanh, LocalDateTime ngayAnDanh, ChuyenDi.LyDoAnDanh lyDoAnDanh,
+                              String ghiChuAnDanh, LocalDateTime createdAt) {
+        public static ChuyenDiRes of(ChuyenDi c) {
+            return new ChuyenDiRes(c.getId(), c.getCanHo().getId(), c.getSoCan(), c.getTenChuHo(), c.getNgayChuyenDi(),
+                    c.getNoConLai(), c.getSoHoaDonNo(), c.getXacNhanNo(), c.getGhiChuNo(), c.getSoCuTruKetThuc(),
+                    c.getSoXeKetThuc(), c.getSoYeuCauXeHuy(), c.getTaiKhoanDaXoa(), c.getNguoiThucHien(),
+                    c.getHanLuuTru(), !LocalDate.now().isBefore(c.getHanLuuTru()), c.getCuDanIds().size(),
+                    c.isDaAnDanh(), c.getNgayAnDanh(), c.getLyDoAnDanh(), c.getGhiChuAnDanh(), c.getCreatedAt());
+        }
+    }
+
+    public record NhatKyRes(Long id, LocalDateTime thoiDiem, String hanhDong, String doiTuong, Long doiTuongId,
+                            Long canHoId, String soCan, String chiTiet, String nguoiThucHien) {
+        public static NhatKyRes of(NhatKyKiemToan n) {
+            return new NhatKyRes(n.getId(), n.getThoiDiem(), n.getHanhDong(), n.getDoiTuong(), n.getDoiTuongId(),
+                    n.getCanHoId(), n.getSoCan(), n.getChiTiet(), n.getNguoiThucHien());
+        }
+    }
+
+    public record YeuCauXeRes(Long id, Long canHoId, String soCan, YeuCauXe.Loai loaiYeuCau, YeuCauXe.TrangThai trangThai,
+                              Long dangKyXeId, String bienSo, DangKyXe.LoaiXe loaiXe, String hangXe, String mauXe,
+                              Long cuDanId, String chuXe, String ghiChu, boolean coTep, String tenTep, String nguoiGui,
+                              String lyDoTuChoi, String nguoiDuyet, LocalDateTime ngayDuyet, LocalDateTime createdAt) {
+        public static YeuCauXeRes of(YeuCauXe y) {
+            return new YeuCauXeRes(y.getId(), y.getCanHo().getId(), y.getCanHo().getSoCan(), y.getLoaiYeuCau(),
+                    y.getTrangThai(), y.getDangKyXe() == null ? null : y.getDangKyXe().getId(), y.getBienSo(),
+                    y.getLoaiXe(), y.getHangXe(), y.getMauXe(), y.getCuDan() == null ? null : y.getCuDan().getId(),
+                    y.getCuDan() == null ? null : y.getCuDan().getHoTen(), y.getGhiChu(), y.getTenTep() != null,
+                    y.getTenTep(), y.getNguoiGui(), y.getLyDoTuChoi(), y.getNguoiDuyet(), y.getNgayDuyet(),
+                    y.getCreatedAt());
+        }
     }
 
     public record CanHoDetail(CanHoRes canHo, List<CuTruRes> thanhVien, List<DangKyXeRes> phuongTien) {

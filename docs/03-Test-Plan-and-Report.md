@@ -70,16 +70,16 @@ Flyway chạy `V1__init.sql`, sau đó Hibernate `validate`. Dữ liệu mẫu n
 
 | Cổng | Đạt khi | Không đạt khi |
 |---|---|---|
-| Tự động | `Tests run: 46, Failures: 0, Errors: 0, Skipped: 0` và `BUILD SUCCESS` | Bất kỳ test đỏ, lỗi biên dịch, hoặc số test khác 46 mà chưa cập nhật tài liệu |
+| Tự động | `Tests run: 88, Failures: 0, Errors: 0, Skipped: 0` và `BUILD SUCCESS` | Bất kỳ test đỏ, lỗi biên dịch, hoặc số test khác 88 mà chưa cập nhật tài liệu |
 | CI | Cả hai job `backend-test` và `docker-validate` xanh | `mvn -B test` thất bại hoặc `docker compose --env-file .env.example config` không exit 0 |
 | Smoke | Các bước mục 3 đều đúng mã HTTP và chữ ký file; 3 container `healthy` | Health không `UP`, RBAC sai, Excel không phải OOXML, UI không trả 200 |
 | Hồi quy thanh toán | Nộp một phần → `NOP_MOT_PHAN`, nộp nốt → `DA_NOP`, còn nợ 0; nộp vượt / trùng mã GD bị từ chối | Sai trạng thái hoặc cho phép nộp vượt |
 
 ---
 
-## 2. Kết quả kiểm thử tự động — 7 lớp JUnit 5
+## 2. Kết quả kiểm thử tự động — 11 lớp JUnit 5
 
-**Tổng hợp Surefire (2026-12-02, `mvnw clean test`, Java 25):** `Tests run: 46, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS`.
+**Tổng hợp Surefire (2026-12-02, `mvnw clean test`, Java 25):** `Tests run: 88, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS` (46 test cũ + 42 test mới của đợt 2: chuyển đi, yêu cầu xe, kiểm tra phản ánh).
 
 | Lớp test | Số test | Kết quả | Thời gian Surefire (xấp xỉ) | Loại |
 |---|---:|---|---|---|
@@ -87,10 +87,14 @@ Flyway chạy `V1__init.sql`, sau đó Hibernate `validate`. Dữ liệu mẫu n
 | `com.bluemoon.ApartmentRulesTest` | 7 | PASS | 0,047 s | Đơn vị, bảng quyết định |
 | `com.bluemoon.AuthAndPeopleServiceTest` | 5 | PASS | 1,971 s | Tích hợp service |
 | `com.bluemoon.BillingServiceTest` | 7 | PASS | 0,168 s | Tích hợp service |
+| `com.bluemoon.FeedbackApiTest` | 6 | PASS | — | Tích hợp API / MockMvc (có rollback) |
+| `com.bluemoon.FeedbackValidatorTest` | 24 | PASS | — | Đơn vị, bảng quyết định (tham số hóa) |
 | `com.bluemoon.HoaDonStatusTest` | 3 | PASS | 0,002 s | Đơn vị |
 | `com.bluemoon.JwtServiceTest` | 4 | PASS | 0,008 s | Đơn vị |
+| `com.bluemoon.MoveOutApiTest` | 5 | PASS | — | Tích hợp API / MockMvc (có rollback) |
 | `com.bluemoon.SecurityApiTest` | 11 | PASS | 9,630 s | Tích hợp API / MockMvc |
-| **Tổng** | **46** | **46/46 PASS** | | |
+| `com.bluemoon.VehicleRequestApiTest` | 7 | PASS | — | Tích hợp API / MockMvc (có rollback) |
+| **Tổng** | **88** | **88/88 PASS** | | |
 
 ### 2.0 `AccountFundRulesApiTest` (9) — bản sửa đổi 2026-12-02
 
@@ -179,6 +183,29 @@ Khớp `ApartmentService.expectedType`: tầng 1 → ki-ốt; ≤ 5 → dịch v
 
 ---
 
+### 2.7 Đợt 2 (2026-12-02): chuyển đi, yêu cầu xe, kiểm tra phản ánh
+
+`ApiTestBase` (lớp cha, `@SpringBootTest` + `@Transactional` mỗi test rollback) cung cấp đăng nhập, gọi API và `sync()` (flush + clear sau cập nhật hàng loạt).
+
+| Lớp / test | Kiểm tra |
+|---|---|
+| `MoveOutApiTest.checklistShowsDebtAndMoveOutIsBlockedUntilConfirmed` | checklist liệt kê nợ; chuyển đi bị 409 khi thiếu xác nhận bảo lưu hoặc ghi chú; thành công thì cư trú/xe kết thúc, tài khoản bị xóa (JWT cũ 401), căn về `TRONG`, hóa đơn còn nguyên + `tenChuHo`, phản ánh còn nguyên; cấp lại chủ hộ + tài khoản mới cho căn đó được |
+| `…moveOutWithoutDebtNeedsNoConfirmationAndRejectsPendingVehicleRequests` | căn không nợ chuyển đi không cần xác nhận; yêu cầu xe chờ bị từ chối (`TU_CHOI`, “Căn hộ đã chuyển đi”) |
+| `…emptyApartmentCannotMoveOutAndResidentsAreForbidden` | căn trống 409; cư dân gọi API chuyển đi 403 |
+| `…decree13RequestAnonymisesPersonalDataButKeepsVoucherNames` | ẩn danh theo NĐ 13: CCCD/SĐT bị xóa, tên chủ hộ trên hóa đơn giữ nguyên; thiếu ghi chú 400; ẩn danh trước hạn bằng lý do hết hạn 409; tên người gửi phản ánh thành “Cư dân đã ẩn danh”; ẩn danh lần hai 409 |
+| `…anonymiseAfterRetentionExpiryAlsoScrubsVoucherNames` | lý do hết hạn lưu trữ bị chặn trước hạn (409); sau hạn thì ẩn cả tên trên chứng từ |
+| `VehicleRequestApiTest.newRequestChangesNothingUntilApprovedAndBillingFollowsApprovedVehiclesOnly` | yêu cầu chờ không đổi số xe và không đổi tiền hóa đơn; sau duyệt mới tính phí (so hai đợt thu); duyệt lần hai 409 |
+| `…renewalRequiresAFormFileAndSetsExpiryWhenApproved` | thiếu tệp → 422 `tep/REQUIRED`; `.exe` và PDF giả (nội dung PNG) → `INVALID_FILE`, không lưu; hợp lệ → lưu; trùng yêu cầu chờ → 422; duyệt → `het_han` |
+| `…cancellationEndsTheVehicleOnlyAfterApproval` | yêu cầu hủy chỉ kết thúc xe sau khi duyệt |
+| `…rejectNeedsAReasonAndResidentsCannotDecide` | từ chối thiếu lý do 422; cư dân gọi duyệt/từ chối 403; cư dân thấy lý do |
+| `…residentsOnlyTouchTheirOwnVehiclesAndCanWithdrawPendingRequests` | không đụng xe/yêu cầu/tệp của căn khác; rút lại yêu cầu chờ |
+| `…newRequestFormReportsEveryProblemField` | lỗi theo từng ô (biển số, loại xe, chủ xe…) |
+| `…bqlCanStillAddAndDeleteVehiclesDirectly` | BQL thêm/hủy xe trực tiếp, phí cập nhật |
+| `FeedbackApiTest` (6) | form rỗng → 422 đủ 4 trường, không lưu; nội dung rác → 422 theo ô; hợp lệ lưu kèm vị trí và admin thấy; trùng 24 giờ; gửi đủ số phản ánh cho phép trong 10 phút thì phản ánh kế tiếp → 429 và không lưu; chưa đăng nhập 401 và không có bean `FeedbackAiScreener` mặc định |
+| `FeedbackValidatorTest` (24 hàng) | bảng quyết định: rỗng, quá ngắn/dài, lặp ký tự, lặp từ, ít chữ cái, link spam, ngày tương lai/quá cũ/sai định dạng, danh mục/vị trí không hợp lệ, trường hợp hợp lệ |
+
+**Chạy thực trên Docker (2026-12-02, Windows HH315, Chrome headless):** Flyway áp V5–V7 lên CSDL MySQL 8 đang có dữ liệu demo thành công (`now at version v7`), backfill đúng (58/73 hóa đơn có `ten_chu_ho` — các hóa đơn còn lại thuộc căn chưa có chủ hộ; 3/3 phản ánh có `ten_nguoi_gui`); dựng mới từ V1 với seed (yêu cầu xe mẫu căn 1205 và 603) và đi hết luồng giao diện: cư dân gửi gia hạn kèm tệp (`.exe` bị từ chối, PDF được nhận), đăng ký xe sai/đúng, phản ánh rỗng/rác/hợp lệ; BQL duyệt, từ chối (lý do quá ngắn bị 422), chuyển đi căn 1205 có nợ (chặn khi chưa xác nhận → bảo lưu → thành công), ẩn danh theo NĐ 13 (CCCD/SĐT = NULL, hóa đơn giữ tên chủ hộ, 4 dòng nhật ký kiểm toán), rate limit 429 sau 5 phản ánh, cư dân gọi API admin 403. Danh sách vấn đề của trình duyệt chỉ gồm các phản hồi 422 chủ ý khi thử lỗi; không có lỗi JavaScript. Ảnh chụp: `bluemoon-ux/p3-*.png`.
+
 ## 3. Báo cáo Smoke Test trên Docker Desktop (HH315)
 
 Môi trường: máy **HH315**, Docker Desktop, nhánh `feat/rebuild-clean`. Lúc kiểm tra lại (cùng ngày), `docker compose ps` cho thấy cả 3 container **Up (healthy)**.
@@ -264,6 +291,9 @@ Theo đợt (cùng lần gọi API):
 | FR-OPS-01..02 Health / Swagger | `healthIsPublic`, `swaggerDocsArePublic` | ST-01, ST-02 |
 | NFR-01..02 JWT / RBAC | `JwtServiceTest` (4), `adminEndpointWithoutTokenReturns401Json`, `invalidTokenReturns401`, test 403 cư dân | ST-06, ST-07 |
 | NFR-05 Docker | — (CI `docker-validate`) | 3 container healthy; ST-12 frontend 200 |
+| FR-V4-01..06 Chuyển đi / ẩn danh / nhật ký | `MoveOutApiTest` (5) | Docker 02/12: chuyển đi căn 1205 + ẩn danh NĐ 13 (ảnh `p3-moveout-*`, `p3-anonymise-*`) |
+| FR-V5-01..05 Yêu cầu xe | `VehicleRequestApiTest` (7) | Docker 02/12: hàng đợi duyệt, gia hạn kèm tệp (ảnh `p3-admin-vehicle-queue`, `p3-resident-renew-*`) |
+| FR-V6-01..05 Kiểm tra phản ánh | `FeedbackValidatorTest` (24), `FeedbackApiTest` (6) | Docker 02/12: lỗi theo ô, 429 (ảnh `p3-resident-feedback-*`) |
 
 **Độ phủ:** mọi yêu cầu chức năng V1/V2 trong SRS đều có ít nhất một test tự động hoặc một bước Smoke (thường là cả hai). FR-V1-06 (cấp tài khoản) được phủ trực tiếp bởi `AccountFundRulesApiTest` (từ bản 2026-12-02) và qua đăng nhập `1205`/`603`. FR-V1-14 (gửi thông báo) được phủ khi cư dân đọc được thông báo seed. NFR-06 (sao lưu) là quy ước vận hành, không có test tự động.
 
@@ -273,6 +303,6 @@ Theo đợt (cùng lần gọi API):
 
 ## 5. Kết luận
 
-Hệ thống **đạt** tiêu chí kế hoạch tại thời điểm 30/11/2026: **46/46** test JUnit 5 PASS và toàn bộ bước Smoke Test trên Docker Desktop HH315 PASS. Hai giao dịch thử `SMOKE-76` / tiền mặt trên hóa đơn `HD-DG-NGHEO-2026-1007` vẫn còn trong volume MySQL cho đến khi nhóm reset dữ liệu.
+Hệ thống **đạt** tiêu chí kế hoạch tại thời điểm 30/11/2026: **46/46** test JUnit 5 PASS (nay là **88/88** sau đợt 2, xem mục 2.7) và toàn bộ bước Smoke Test trên Docker Desktop HH315 PASS. Hai giao dịch thử `SMOKE-76` / tiền mặt trên hóa đơn `HD-DG-NGHEO-2026-1007` vẫn còn trong volume MySQL cho đến khi nhóm reset dữ liệu.
 
 Cổng chất lượng thường trực: job GitHub Actions `backend-test` chạy `mvn -B test` trên mọi push `main` / `feat/**` và mọi pull request vào `main` (xem [04-Team-Workflow-and-Demo.md](04-Team-Workflow-and-Demo.md) và [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).

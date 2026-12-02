@@ -699,6 +699,117 @@ Luồng trình bày: `shell()` trong `ui.js` dựng sidebar + `#view`; hash URL 
 
 **Mật khẩu tạm / đổi mật khẩu lần đầu:** `PasswordGenerator` sinh mật khẩu 12 ký tự bằng `SecureRandom`; `AppUser.mustChangePassword` được `JwtAuthFilter` kiểm tra mỗi request; `AuthService.changePassword` xóa cờ.
 
+## Bổ sung phiên bản 2026-12-02 (đợt 2)
+
+**Lược đồ (Flyway, chỉ thêm file mới; V1–V4 không sửa):**
+
+| Migration | Nội dung |
+|---|---|
+| `V5__chuyen_di_va_nhat_ky.sql` | `hoa_don.ten_chu_ho` (bản chụp tên chủ hộ, backfill từ chủ hộ đang cư trú); `phan_anh.nguoi_gui_id` → NULL được, thêm `ten_nguoi_gui`, `so_can_gui` (backfill); bảng `chuyen_di`, `chuyen_di_cu_dan`, `nhat_ky_kiem_toan` |
+| `V6__yeu_cau_xe.sql` | `dang_ky_xe.het_han`; bảng `yeu_cau_xe`, `yeu_cau_xe_tep` (LONGBLOB) |
+| `V7__phan_anh_co_cau_truc.sql` | `phan_anh.vi_tri` (mặc định `KHAC`), `phan_anh.ngay_xay_ra` |
+
+Đã kiểm tra: áp V5–V7 lên CSDL MySQL 8 đang có dữ liệu demo (Flyway “Successfully applied 3 migrations … now at version v7”; Hibernate `ddl-auto=validate` qua) và dựng mới từ V1 (có `DataSeeder`).
+
+### Bảng mới
+
+```mermaid
+erDiagram
+    can_ho ||--o{ chuyen_di : "lịch sử chuyển đi"
+    chuyen_di ||--o{ chuyen_di_cu_dan : "cư dân của hộ"
+    can_ho ||--o{ yeu_cau_xe : "gửi"
+    dang_ky_xe |o--o{ yeu_cau_xe : "gia hạn/hủy"
+    yeu_cau_xe ||--o| yeu_cau_xe_tep : "biểu mẫu"
+    can_ho ||--o{ nhat_ky_kiem_toan : "ghi nhận"
+    chuyen_di {
+        bigint id PK
+        bigint can_ho_id FK
+        varchar so_can
+        varchar ten_chu_ho
+        date ngay_chuyen_di
+        decimal no_con_lai
+        varchar xac_nhan_no "KHONG_NO | BAO_LUU_NO"
+        date han_luu_tru
+        boolean da_an_danh
+        varchar ly_do_an_danh "HET_THOI_HAN_LUU_TRU | YEU_CAU_NGHI_DINH_13"
+    }
+    yeu_cau_xe {
+        bigint id PK
+        bigint can_ho_id FK
+        varchar loai_yeu_cau "DANG_KY_MOI | GIA_HAN | HUY"
+        varchar trang_thai "CHO_DUYET | DA_DUYET | TU_CHOI | DA_HUY"
+        bigint dang_ky_xe_id FK
+        varchar bien_so
+        varchar ly_do_tu_choi
+    }
+    yeu_cau_xe_tep {
+        bigint id PK
+        bigint yeu_cau_xe_id UK
+        varchar ten_tep
+        longblob noi_dung
+    }
+    nhat_ky_kiem_toan {
+        bigint id PK
+        datetime thoi_diem
+        varchar hanh_dong
+        varchar doi_tuong
+        bigint can_ho_id
+        varchar chi_tiet
+    }
+```
+
+### Luồng chuyển đi (`MoveOutService.moveOut`, một `@Transactional`)
+
+```mermaid
+sequenceDiagram
+    participant A as ADMIN (UI ngăn chi tiết)
+    participant API as MoveOutAdminController
+    participant S as MoveOutService
+    participant DB as MySQL
+    A->>API: GET /apartments/{id}/move-out-check
+    API->>S: check()
+    S-->>A: cư trú, xe, yêu cầu chờ, tài khoản, hóa đơn nợ
+    A->>API: POST /apartments/{id}/move-out {ngayChuyenDi, baoLuuNo, ghiChuNo}
+    API->>S: moveOut()
+    alt còn nợ và chưa xác nhận bảo lưu + ghi chú
+        S-->>A: 409 (không đổi gì)
+    else hợp lệ
+        S->>DB: chụp ten_chu_ho vào hóa đơn; tách người ghi nhận / người gửi khỏi tài khoản
+        S->>DB: kết thúc cư trú + xe; yêu cầu xe chờ → TU_CHOI (Căn hộ đã chuyển đi)
+        S->>DB: xóa tai_khoan; can_ho.trang_thai = TRONG
+        S->>DB: ghi chuyen_di + nhat_ky_kiem_toan
+        S-->>A: 201 ChuyenDiRes (hạn lưu trữ = +10 năm)
+    end
+```
+
+Ẩn danh (`MoveOutService.anonymise`) là thao tác riêng, không hoàn tác; lý do hết hạn lưu trữ bị chặn (409) trước `han_luu_tru`.
+
+### REST API bổ sung
+
+| Phương thức | Đường dẫn | Quyền | Ghi chú |
+|---|---|---|---|
+| GET | `/api/admin/apartments/{id}/move-out-check` | ADMIN | danh sách kiểm tra |
+| POST | `/api/admin/apartments/{id}/move-out` | ADMIN | `{ngayChuyenDi, baoLuuNo, ghiChuNo}` → 201 |
+| GET | `/api/admin/move-outs?canHoId=` | ADMIN | lịch sử chuyển đi |
+| POST | `/api/admin/move-outs/{id}/anonymise` | ADMIN | `{lyDo, ghiChu}` |
+| GET | `/api/admin/audit-log?canHoId=&limit=` | ADMIN | nhật ký kiểm toán |
+| GET | `/api/admin/vehicle-requests?trangThai&loai&canHoId` | ADMIN | hàng đợi duyệt |
+| POST | `/api/admin/vehicle-requests/{id}/approve` · `/reject` `{lyDo}` | ADMIN | 409 nếu đã xử lý |
+| GET | `/api/admin/vehicle-requests/{id}/file` | ADMIN | tải biểu mẫu |
+| GET/POST | `/api/resident/vehicle-requests` | RESIDENT | POST `multipart/form-data`: `loaiYeuCau`, `dangKyXeId`, `bienSo`, `loaiXe`, `hangXe`, `mauXe`, `cuDanId`, `ghiChu`, tệp `tep` |
+| POST | `/api/resident/vehicle-requests/{id}/cancel` | RESIDENT | rút lại yêu cầu đang chờ |
+| GET | `/api/resident/vehicle-requests/{id}/file` | RESIDENT | tệp của căn mình |
+| POST | `/api/resident/feedback` | RESIDENT | thêm `viTri`, `ngayXayRa`; 422 theo ô, 429 khi gửi quá nhanh |
+
+### Kiểm tra phản ánh (`FeedbackValidator`)
+
+Hàm tĩnh thuần (dễ kiểm thử bảng): trả danh sách `FieldIssue(field, code, message)`; `CommunicationService.submitFeedback` chạy theo thứ tự: validator → (tùy chọn) `FeedbackAiScreener` → giới hạn tần suất (429) → chống trùng 24 giờ (422) → lưu kèm bản chụp người gửi. Không bước nào ghi dữ liệu khi lỗi.
+
+### Frontend
+
+`api.js` nhận `FormData` và gắn `err.errors` (422); `ui.js` có `formModal` hỗ trợ ô `file`, lỗi theo ô (`showFieldErrors`/`clearFieldErrors`); `explorer.js` thêm mục “Chuyển đi / Trả căn”, “Lịch sử chuyển đi” và huy hiệu yêu cầu chờ; `vehicle-requests.js` là hàng đợi duyệt; `admin.js` chứa luồng chuyển đi/ẩn danh/duyệt; `resident.js` chứa trang Phương tiện mới và biểu mẫu phản ánh.
+
+
 ---
 
 *Hết SDD. Kế hoạch và kết quả kiểm thử xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md).*

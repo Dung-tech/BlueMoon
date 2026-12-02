@@ -58,6 +58,7 @@ public class DataSeeder implements CommandLineRunner {
     private final ThongBaoRepository thongBaoRepo;
     private final PhanAnhRepository phanAnhRepo;
     private final NoiQuyRepository noiQuyRepo;
+    private final YeuCauXeRepository yeuCauXeRepo;
     private final BillingService billingService;
     private final PasswordEncoder passwordEncoder;
 
@@ -66,7 +67,8 @@ public class DataSeeder implements CommandLineRunner {
                       DangKyXeRepository xeRepo, KhoanThuRepository khoanThuRepo, DotThuRepository dotThuRepo,
                       ChiSoTienIchRepository chiSoRepo, HoaDonRepository hoaDonRepo,
                       ThanhToanRepository thanhToanRepo, ThongBaoRepository thongBaoRepo,
-                      PhanAnhRepository phanAnhRepo, NoiQuyRepository noiQuyRepo, BillingService billingService,
+                      PhanAnhRepository phanAnhRepo, NoiQuyRepository noiQuyRepo, YeuCauXeRepository yeuCauXeRepo,
+                      BillingService billingService,
                       PasswordEncoder passwordEncoder) {
         this.enabled = enabled;
         this.taiKhoanRepo = taiKhoanRepo;
@@ -82,6 +84,7 @@ public class DataSeeder implements CommandLineRunner {
         this.thongBaoRepo = thongBaoRepo;
         this.phanAnhRepo = phanAnhRepo;
         this.noiQuyRepo = noiQuyRepo;
+        this.yeuCauXeRepo = yeuCauXeRepo;
         this.billingService = billingService;
         this.passwordEncoder = passwordEncoder;
     }
@@ -277,7 +280,9 @@ public class DataSeeder implements CommandLineRunner {
         if (cuDan2 != null) {
             CanHo c2 = cuTruRepo.findActiveByCuDan(cuDan2.getCuDan().getId()).get(0).getCanHo();
             feedback(cuDan2, c2, "Xe lạ đỗ chỗ của căn hộ", "Có xe ô tô lạ đỗ vào chỗ đã đăng ký tại hầm B1.", PhanAnh.DanhMuc.AN_NINH, PhanAnh.TrangThai.DA_XU_LY, "Bảo vệ đã xử lý và nhắc nhở chủ xe.");
+            vehicleRequest(cuDan2, c2, YeuCauXe.Loai.DANG_KY_MOI, "51K-888.88", DangKyXe.LoaiXe.O_TO, "Mazda CX-5", "Trắng");
         }
+        vehicleRequest(cuDan1, demoUnit, YeuCauXe.Loai.DANG_KY_MOI, "29A-777.77", DangKyXe.LoaiXe.XE_MAY, "Honda SH", "Đen");
         log.info("BlueMoon: đã nạp {} căn hộ, {} cư dân, {} hóa đơn, {} thanh toán",
                 canHoRepo.count(), cuDanRepo.count(), hoaDonRepo.count(), thanhToanRepo.count());
     }
@@ -330,6 +335,20 @@ public class DataSeeder implements CommandLineRunner {
         t.setTuNgay(from);
         t.setGhiChu(loai == CuTru.LoaiCuTru.TAM_VANG ? "Đi học xa" : null);
         cuTruRepo.save(t);
+    }
+
+    /** Yêu cầu đăng ký xe đang chờ duyệt (mẫu cho màn duyệt) / a pending request so the approval queue has demo data. */
+    private void vehicleRequest(TaiKhoan sender, CanHo c, YeuCauXe.Loai loai, String plate, DangKyXe.LoaiXe loaiXe, String hang, String mau) {
+        YeuCauXe y = new YeuCauXe();
+        y.setCanHo(c);
+        y.setLoaiYeuCau(loai);
+        y.setBienSo(plate);
+        y.setLoaiXe(loaiXe);
+        y.setHangXe(hang);
+        y.setMauXe(mau);
+        y.setNguoiGuiId(sender.getId());
+        y.setNguoiGui(sender.getHoTen());
+        yeuCauXeRepo.save(y);
     }
 
     private void vehicle(CanHo c, CuDan owner, String plate, DangKyXe.LoaiXe loai, String hang, String mau, LocalDate from) {
@@ -412,6 +431,10 @@ public class DataSeeder implements CommandLineRunner {
         p.setPhanHoi(reply);
         p.setCanHo(c);
         p.setNguoiGui(user);
+        p.setTenNguoiGui(user.getHoTen());
+        p.setSoCanGui(c.getSoCan());
+        String lower = title.toLowerCase();
+        p.setViTri(lower.contains("hành lang") ? PhanAnh.ViTri.HANH_LANG : lower.contains("xe") ? PhanAnh.ViTri.HAM_XE : PhanAnh.ViTri.SANH_CHUNG);
         phanAnhRepo.save(p);
     }
 }

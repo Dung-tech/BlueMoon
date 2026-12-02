@@ -46,11 +46,29 @@ public class PhanAnh extends Auditable {
     @JoinColumn(name = "can_ho_id")
     private CanHo canHo;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "nguoi_gui_id", nullable = false)
+    /** Null khi tài khoản người gửi đã bị xóa lúc chuyển đi / null once the sender's account was removed (move-out). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "nguoi_gui_id")
     private TaiKhoan nguoiGui;
+
+    /** Ảnh chụp tên người gửi và số căn để vẫn đọc được sau khi xóa tài khoản / sender snapshot. */
+    @Column(name = "ten_nguoi_gui", length = 100)
+    private String tenNguoiGui;
+
+    @Column(name = "so_can_gui", length = 20)
+    private String soCanGui;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "vi_tri", nullable = false, length = 20)
+    private ViTri viTri = ViTri.KHAC;
+
+    @Column(name = "ngay_xay_ra")
+    private java.time.LocalDate ngayXayRa;
 
     public enum DanhMuc { KY_THUAT, VE_SINH, AN_NINH, THU_PHI, KHAC }
 
     public enum TrangThai { MOI, DANG_XU_LY, DA_XU_LY, TU_CHOI }
+
+    public enum ViTri { TRONG_CAN_HO, HANH_LANG, THANG_MAY, HAM_XE, SANH_CHUNG, KHAC }
 }
