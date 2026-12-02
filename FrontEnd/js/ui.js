@@ -100,7 +100,7 @@ function pagedInner(id) {
     ${left > 0 ? `<button type="button" class="btn ghost sm" data-more="${id}">Hiện thêm ${Math.min(p.size, left)}</button>
     <button type="button" class="btn ghost sm" data-more="${id}" data-all="1">Hiện tất cả</button>` : ''}</div>`;
 }
-function paged(items, size, render) {
+export function paged(items, size, render) {
   if (items.length <= size) return render(items);
   if (PAGED.size > 80) PAGED.delete(PAGED.keys().next().value);
   const id = 'pg' + (++pagedSeq);
@@ -201,7 +201,7 @@ export function showFieldErrors(form, err) {
   return shown > 0;
 }
 
-function fieldHtml(f) {
+export function fieldHtml(f) {
   if (f.type === 'html') return `<div class="full">${f.html}</div>`;
   const req = f.required ? 'required' : '';
   const cls = f.full || f.type === 'textarea' ? 'full' : '';

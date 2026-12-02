@@ -1,6 +1,8 @@
 package com.bluemoon.exception;
 
+import com.bluemoon.dto.FieldIssue;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolation;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -8,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -16,6 +19,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -59,7 +63,40 @@ public class GlobalExceptionHandler {
         String msg = ex.getBindingResult().getFieldErrors().stream()
                 .map(f -> f.getField() + ": " + f.getDefaultMessage())
                 .collect(Collectors.joining("; "));
-        return ResponseEntity.badRequest().body(body(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ - " + msg, req.getRequestURI()));
+        // Giữ nguyên status 400 và `message` cũ, chỉ bổ sung `errors` theo từng ô để giao diện hiện lỗi ngay dưới ô nhập.
+        // Keeps status 400 and the old `message`; adds per-field `errors` so forms can show them next to the input.
+        Map<String, Object> m = body(HttpStatus.BAD_REQUEST, "Dữ liệu không hợp lệ - " + msg, req.getRequestURI());
+        List<FieldIssue> issues = ex.getBindingResult().getFieldErrors().stream()
+                .map(f -> new FieldIssue(f.getField(), f.getCode(), viMessage(f))).toList();
+        m.put("errors", issues);
+        return ResponseEntity.badRequest().body(m);
+    }
+
+    /** Thông báo tiếng Việt cho các ràng buộc Bean Validation thường gặp / Vietnamese text for common constraints. */
+    static String viMessage(FieldError f) {
+        Map<String, Object> attr = Map.of();
+        try {
+            attr = f.unwrap(ConstraintViolation.class).getConstraintDescriptor().getAttributes();
+        } catch (RuntimeException ignored) {
+            // không lấy được thuộc tính ràng buộc thì dùng thông báo chung
+        }
+        String code = f.getCode() == null ? "" : f.getCode();
+        return switch (code) {
+            case "NotBlank", "NotNull", "NotEmpty" -> "Vui lòng nhập thông tin này";
+            case "Min", "DecimalMin" -> "Giá trị tối thiểu là " + attr.get("value");
+            case "Max", "DecimalMax" -> "Giá trị tối đa là " + attr.get("value");
+            case "Positive" -> "Giá trị phải lớn hơn 0";
+            case "PositiveOrZero" -> "Giá trị không được âm";
+            case "Email" -> "Địa chỉ email không hợp lệ";
+            case "Pattern" -> "Định dạng chưa đúng";
+            case "Size" -> {
+                Object max = attr.get("max");
+                Object rejected = f.getRejectedValue();
+                boolean tooLong = max instanceof Integer mx && mx < Integer.MAX_VALUE && rejected != null && rejected.toString().length() > mx;
+                yield tooLong ? "Tối đa " + max + " ký tự" : "Tối thiểu " + attr.get("min") + " ký tự";
+            }
+            default -> f.getDefaultMessage() == null ? "Giá trị không hợp lệ" : f.getDefaultMessage();
+        };
     }
 
     @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})

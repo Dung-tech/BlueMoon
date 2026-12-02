@@ -1,6 +1,6 @@
 # Kế hoạch và Báo cáo kiểm thử BlueMoon
 
-**Phiên bản:** 1.0 — 30/11/2026, cập nhật 02/12/2026 (Asia/Bangkok): 90 test, Smoke Test dựng mới đợt 3  
+**Phiên bản:** 1.0 — 30/11/2026, cập nhật 02/12/2026 (Asia/Bangkok): 92 test, Smoke Test dựng mới đợt 3  
 **Đối tượng:** đồ án IT4082 (bài 9.1–9.3: đăng nhập, khoản thu, thu phí — hộp trắng / bảng quyết định / hộp đen)  
 **Mã nguồn test:** `Backend/src/test/java/com/bluemoon/`  
 **Minh chứng tự động:** Surefire XML trong `Backend/target/surefire-reports/` (kết quả ghi ngày 30/11/2026 trước khi nâng runtime dùng `maven:3.9-eclipse-temurin-17`; kiểm chứng sau nâng cấp chạy trên Java 25 LTS).  
@@ -70,20 +70,21 @@ Flyway chạy `V1__init.sql`, sau đó Hibernate `validate`. Dữ liệu mẫu n
 
 | Cổng | Đạt khi | Không đạt khi |
 |---|---|---|
-| Tự động | `Tests run: 90, Failures: 0, Errors: 0, Skipped: 0` và `BUILD SUCCESS` | Bất kỳ test đỏ, lỗi biên dịch, hoặc số test khác 90 mà chưa cập nhật tài liệu |
+| Tự động | `Tests run: 92, Failures: 0, Errors: 0, Skipped: 0` và `BUILD SUCCESS` | Bất kỳ test đỏ, lỗi biên dịch, hoặc số test khác 92 mà chưa cập nhật tài liệu |
 | CI | Cả hai job `backend-test` và `docker-validate` xanh | `mvn -B test` thất bại hoặc `docker compose --env-file .env.example config` không exit 0 |
 | Smoke | Các bước mục 3 đều đúng mã HTTP và chữ ký file; 3 container `healthy` | Health không `UP`, RBAC sai, Excel không phải OOXML, UI không trả 200 |
 | Hồi quy thanh toán | Nộp một phần → `NOP_MOT_PHAN`, nộp nốt → `DA_NOP`, còn nợ 0; nộp vượt / trùng mã GD bị từ chối | Sai trạng thái hoặc cho phép nộp vượt |
 
 ---
 
-## 2. Kết quả kiểm thử tự động — 12 lớp JUnit 5
+## 2. Kết quả kiểm thử tự động — 13 lớp JUnit 5
 
-**Tổng hợp Surefire (2026-12-02, `mvnw clean test`, Java 25):** `Tests run: 90, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS` (46 test cũ + 42 test của đợt 2: chuyển đi, yêu cầu xe, kiểm tra phản ánh + 2 test thông báo tự động của đợt 3).
+**Tổng hợp Surefire (2026-12-02, `mvnw clean test`, Java 25):** `Tests run: 92, Failures: 0, Errors: 0, Skipped: 0 — BUILD SUCCESS` (46 test cũ + 42 test của đợt 2: chuyển đi, yêu cầu xe, kiểm tra phản ánh + 2 test thông báo tự động của đợt 3 + 2 test lỗi kiểm tra theo trường của đợt 4).
 
 | Lớp test | Số test | Kết quả | Thời gian Surefire (xấp xỉ) | Loại |
 |---|---:|---|---|---|
 | `com.bluemoon.AccountFundRulesApiTest` | 9 | PASS | — | Tích hợp API / MockMvc (có rollback) |
+| `com.bluemoon.ApartmentValidationErrorsTest` | 2 | PASS | — | Tích hợp API / MockMvc (có rollback) |
 | `com.bluemoon.ApartmentRulesTest` | 7 | PASS | 0,047 s | Đơn vị, bảng quyết định |
 | `com.bluemoon.AuthAndPeopleServiceTest` | 5 | PASS | 1,971 s | Tích hợp service |
 | `com.bluemoon.BillingServiceTest` | 7 | PASS | 0,168 s | Tích hợp service |
@@ -95,7 +96,7 @@ Flyway chạy `V1__init.sql`, sau đó Hibernate `validate`. Dữ liệu mẫu n
 | `com.bluemoon.SecurityApiTest` | 11 | PASS | 9,630 s | Tích hợp API / MockMvc |
 | `com.bluemoon.VehicleRequestApiTest` | 7 | PASS | — | Tích hợp API / MockMvc (có rollback) |
 | `com.bluemoon.VehicleRequestNotificationTest` | 2 | PASS | 0,940 s | Tích hợp API / MockMvc (có rollback) |
-| **Tổng** | **90** | **90/90 PASS** | | |
+| **Tổng** | **92** | **92/92 PASS** | | |
 
 ### 2.0 `AccountFundRulesApiTest` (9) — bản sửa đổi 2026-12-02
 
@@ -208,11 +209,20 @@ Khớp `ApartmentService.expectedType`: tầng 1 → ki-ốt; ≤ 5 → dịch v
 
 **Chạy thực trên Docker (2026-12-02, Windows HH315, Chrome headless):** Flyway áp V5–V7 lên CSDL MySQL 8 đang có dữ liệu demo thành công (`now at version v7`), backfill đúng (58/73 hóa đơn có `ten_chu_ho` — các hóa đơn còn lại thuộc căn chưa có chủ hộ; 3/3 phản ánh có `ten_nguoi_gui`); dựng mới từ V1 với seed (yêu cầu xe mẫu căn 1205 và 603) và đi hết luồng giao diện: cư dân gửi gia hạn kèm tệp (`.exe` bị từ chối, PDF được nhận), đăng ký xe sai/đúng, phản ánh rỗng/rác/hợp lệ; BQL duyệt, từ chối (lý do quá ngắn bị 422), chuyển đi căn 1205 có nợ (chặn khi chưa xác nhận → bảo lưu → thành công), ẩn danh theo NĐ 13 (CCCD/SĐT = NULL, hóa đơn giữ tên chủ hộ, 4 dòng nhật ký kiểm toán), rate limit 429 sau 5 phản ánh, cư dân gọi API admin 403. Danh sách vấn đề của trình duyệt chỉ gồm các phản hồi 422 chủ ý khi thử lỗi; không có lỗi JavaScript. Ảnh chụp: `bluemoon-ux/p3-*.png`.
 
+### 2.8 Đợt 4 (2026-12-02): `ApartmentValidationErrorsTest` (2) — lỗi kiểm tra theo trường của API căn hộ
+
+| Test | Kiểm tra | Kết quả |
+|---|---|---|
+| `invalidApartmentFormReportsEveryFieldInVietnamese` | `POST /api/admin/apartments` với `soCan` rỗng, `tang` = 99, `dienTich` = 0 → 400 với mảng `errors` có đủ ba trường, mỗi trường có `code` và thông điệp tiếng Việt (“Vui lòng nhập thông tin này”, “Giá trị tối đa là 30”, …); không lưu căn nào | PASS |
+| `tooLongNoteIsReportedAsMaxLength` | `ghiChu` dài hơn 255 ký tự → `errors[].message` = “Tối đa 255 ký tự” | PASS |
+
+---
+
 ## 3. Báo cáo Smoke Test trên Docker (dựng mới, đợt 3 — 2026-12-02)
 
 Môi trường: máy **HH315**, Docker Desktop, nhánh `feat/bluemoon-revisions`. Smoke Test chạy trên **ngăn xếp riêng** dựng mới hoàn toàn (`docker compose up --build`, volume MySQL trống, tên dự án/cổng khác để không đụng CSDL demo đang dùng: giao diện `13000`, API `18080`, MySQL `13307`; thêm `CORS_ORIGINS` cho cổng 13000). Flyway: `Successfully applied 7 migrations to schema bluemoon_db, now at version v7`; `DataSeeder`: “đã nạp 214 căn hộ, 75 cư dân, 72 hóa đơn, 51 thanh toán”; cả 3 container `Up (healthy)`.
 
-Trình duyệt: Chrome headless (CDP), ảnh chụp lưu ở `bluemoon-ux/p4-*.png` (13 ảnh) và một lượt duyệt 21 màn hình × 2 khổ (1440 px và 400 px).
+Trình duyệt: Chrome headless (CDP), ảnh chụp lưu ở `bluemoon-ux/p4-*.png` (13 ảnh) và, cho đợt 4, `bluemoon-ux/p5-*.png` (6 ảnh trước, 18 ảnh sau) và một lượt duyệt 21 màn hình × 2 khổ (1440 px và 400 px).
 
 ### 3.1 Bảng kết quả
 
@@ -226,7 +236,7 @@ Trình duyệt: Chrome headless (CDP), ảnh chụp lưu ở `bluemoon-ux/p4-*.p
 | ST-06 | Chưa đăng nhập | `GET /api/admin/apartments` không header | HTTP **401** | Đạt |
 | ST-07 | RBAC cư dân | token `1205`, gọi `/api/admin/apartments` | HTTP **403** | Đạt |
 | ST-08 | Cổng cư dân | `GET /api/resident/invoices` token `1205` | HTTP **200**, **3** hóa đơn (T10, T11, quỹ vì người nghèo) | Đạt |
-| ST-09 | Xuất Excel hóa đơn | `GET /api/admin/export/invoices` | HTTP **200**, OOXML, `hoa-don.xlsx`, 2 byte đầu `PK`, **6606** byte | Đạt |
+| ST-09 | Xuất Excel hóa đơn | `GET /api/admin/export/invoices` | HTTP **200**, OOXML, `hoa-don.xlsx`, 2 byte đầu `PK`, **6606–6609** byte | Đạt |
 | ST-10 | Xuất Excel thanh toán | `GET /api/admin/export/payments` | HTTP **200**, `thanh-toan.xlsx`, `PK`, **6673** byte | Đạt |
 | ST-11 | Thanh toán 2 đợt | `POST /api/admin/payments` trên `HD-T11-2026-1007` (căn 1007, tổng 2.323.000 đ) | nộp **1.161.500** `TIEN_MAT` → `NOP_MOT_PHAN` (201); nộp nốt **1.161.500** `CHUYEN_KHOAN` mã `SMOKE-P6-1` → `DA_NOP` (201); nộp thêm 1.000 → **409** “Hóa đơn đã được thanh toán đủ” | Đạt |
 | ST-12 | Frontend tĩnh | `GET /login.html`, `/admin.html`, `/resident.html`, `/js/admin.js`, `/js/resident.js`, `/js/ui.js`, `/css/style.css` | tất cả HTTP **200** | Đạt |
@@ -234,6 +244,10 @@ Trình duyệt: Chrome headless (CDP), ảnh chụp lưu ở `bluemoon-ux/p4-*.p
 | ST-14 | Phân trang phía trình duyệt | Admin → Căn hộ | ban đầu **25** dòng, “Hiển thị 25 / 214”; bấm “Hiện thêm” → **50** dòng, “Hiển thị 50 / 214” (ảnh `p4-admin-apartments-paged`) | Đạt |
 | ST-15 | URL ghi lại căn đang mở | `#people` → mở căn 1205 | URL thành `#people?canHoId=73`; tải lại trang → ngăn chi tiết vẫn mở đúng căn; đóng ngăn → URL về `#people` (ảnh `p4-people-url-writeback-*`) | Đạt |
 | ST-16 | Giao diện 400 px | Chrome 400 px, 21 màn hình quản trị/cư dân | `scrollWidth = 400` ở cả 21 màn hình, **không tràn ngang**; riêng tab “Yêu cầu xe” thanh trạng thái tự cuộn ngang trong khung (chủ ý, kiểm tra tay bằng ảnh `p4-m-admin-vehicle-requests`). Console: 0 lỗi/cảnh báo ngoài ý muốn | Đạt |
+| ST-17 | Căn hộ: KPI, thẻ, ngăn sửa (đợt 4) | Admin → Căn hộ trên stack dựng mới | KPI **214** căn / **21** đang ở / **11** cho thuê / **182** trống (30 tầng · 18.588 m²); ngăn căn 1205 có Thông tin, Cư dân 3, Phương tiện 3, Công nợ, Xóa căn hộ; sửa với tầng = 99 → lỗi dưới ô “Giá trị tối đa là 30”; sửa hợp lệ → “Đã cập nhật căn 1205”, API trả đúng `ghiChu`; thêm căn 2909 → 215 (Trống 183); xóa căn 2909 → 214; lọc `KIOT` ở tầng 1 → 8 thẻ; tìm “1205” → 1 thẻ (ảnh `p5-after-apartments-*`) | Đạt |
+| ST-18 | Hóa đơn: bảng điều khiển theo kỳ (đợt 4) | Admin → Hóa đơn & Thanh toán | Mặc định T11/2026: Phải thu **77.480.500 đ**, Đã thu **20.628.250 đ**, tỉ lệ **26,6 %**, **27** căn còn nợ; thanh phân đoạn Tất cả 32 · Chưa nộp 23 · Một phần 4 · Đã nộp 5; T10: 82.143.500 / 69.451.250 / 84,5 % / 7 căn; lọc “Chưa nộp” → 23 dòng; liên kết cũ `#invoices?trangThai=CON_NO` → tất cả đợt, 34/34 hóa đơn, còn nợ **69.444.500 đ** (ảnh `p5-after-invoices-*`) | Đạt |
+| ST-19 | Ghi nhận thanh toán từ ngăn chi tiết (đợt 4) | Ngăn hóa đơn căn PH3001 (6.136.000 đ) → “Ghi nhận thanh toán” 100.000 đ | “Đã ghi nhận 100.000 đ”; trạng thái “Nộp một phần”, tiến độ 1,6 %, 1 dòng lịch sử; API: `daThanhToan = 100000`, `NOP_MOT_PHAN`. Bản đồ nợ: 214 ô, 32 ô có hóa đơn. Tab Lịch sử thanh toán 25 dòng. Xuất Excel `hoa-don.xlsx` 200, `PK`, 6609 byte | Đạt |
+| ST-20 | Nhãn “Căn X” và 400 px (đợt 4) | Admin → Thông báo; Chrome 400 px | Thông báo riêng căn 1205 có huy hiệu “Căn 1205”; `scrollWidth = 400` ở 7 màn hình mới (căn hộ, hóa đơn, thông báo, ngăn hóa đơn, bản đồ nợ, ngăn căn, biểu mẫu sửa). Console chỉ có đúng 1 phản hồi 400 chủ ý (sửa căn với tầng = 99), không lỗi JavaScript | Đạt |
 
 ### 3.2 Số liệu `GET /api/admin/stats/overview` trên CSDL **mới seed** (trước ST-11, ST-13)
 
@@ -306,6 +320,6 @@ Số căn có yêu cầu xe chờ duyệt trên seed: 2 (603 và 1205), thể hi
 
 ## 5. Kết luận
 
-Hệ thống **đạt** tiêu chí kế hoạch tại thời điểm 02/12/2026: **90/90** test JUnit 5 PASS (`mvnw clean test`, Java 25, `BUILD SUCCESS`) và toàn bộ 16 bước Smoke Test trên bản Docker dựng mới PASS. Các giao dịch thử (`SMOKE-P6-1`, hóa đơn `HD-T11-2026-1007`) nằm trong ngăn xếp thử nghiệm đã bị hủy cùng volume; CSDL demo của nhóm không bị ảnh hưởng.
+Hệ thống **đạt** tiêu chí kế hoạch tại thời điểm 02/12/2026: **92/92** test JUnit 5 PASS (`mvnw clean test`, Java 25, `BUILD SUCCESS`) và toàn bộ 16 bước Smoke Test trên bản Docker dựng mới PASS. Các giao dịch thử (`SMOKE-P6-1`, hóa đơn `HD-T11-2026-1007`) nằm trong ngăn xếp thử nghiệm đã bị hủy cùng volume; CSDL demo của nhóm không bị ảnh hưởng.
 
 Cổng chất lượng thường trực: job GitHub Actions `backend-test` chạy `mvn -B test` trên mọi push `main` / `feat/**` và mọi pull request vào `main` (xem [04-Team-Workflow-and-Demo.md](04-Team-Workflow-and-Demo.md) và [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).

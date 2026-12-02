@@ -1,10 +1,11 @@
 // admin.js — Giao diện Ban quản trị / Admin console
 import { api, download, openFile, qs } from './api.js';
 import { requireRole } from './auth.js';
-import { $, esc, money, num, date, dateTime, label, badge, options, table, pagedList, toast, formModal, infoModal, confirmBox, shell, link, groupBy, groupedLines, toggleAll, credentialModal } from './ui.js';
+import { $, esc, money, num, date, dateTime, label, badge, options, table, pagedList, toast, formModal, confirmBox, shell, link, groupBy, toggleAll, credentialModal } from './ui.js';
 import { icon } from './icons.js';
 import { mountExplorer } from './explorer.js';
 import { mountRequestQueue } from './vehicle-requests.js';
+import { mountInvoiceBoard } from './invoice-board.js';
 
 const user = requireRole('ADMIN');
 
@@ -90,75 +91,57 @@ async function overview(view) {
 const LOAI_CAN = ['KIOT', 'DICH_VU', 'CAN_HO', 'PENTHOUSE'];
 const TT_CAN = ['TRONG', 'DANG_O', 'CHO_THUE'];
 
-async function apartments(view, filter = {}) {
-  const rows = await api('/api/admin/apartments' + qs(filter));
-  view.innerHTML = `
-    <div class="toolbar">
-      <input id="fQ" placeholder="Tìm số căn…" value="${esc(filter.q || '')}">
-      <select id="fTang">${options(Array.from({ length: 30 }, (_, i) => [i + 1, 'Tầng ' + (i + 1)]), filter.tang, 'Tất cả tầng')}</select>
-      <select id="fLoai">${options(LOAI_CAN, filter.loaiCan, 'Tất cả loại')}</select>
-      <select id="fTT">${options(TT_CAN, filter.trangThai, 'Mọi trạng thái')}</select>
-      <button class="btn ghost" id="fGo">Lọc</button>
-      <span class="spacer"></span>
-      <button class="btn primary" data-act="add">+ Thêm căn hộ</button>
-    </div>
-    <p class="hint">Cấu trúc BlueMoon: tầng 1 ki-ốt · tầng 2–5 dịch vụ/kỹ thuật · tầng 6–29 căn hộ · tầng 30 penthouse. Đang hiển thị <b>${rows.length}</b> căn.</p>
-    ${table([
-      { label: 'Số căn', render: (r) => `<strong>${esc(r.soCan)}</strong>` },
-      { label: 'Tầng', render: (r) => r.tang },
-      { label: 'Loại', render: (r) => label(r.loaiCan) },
-      { label: 'Diện tích', cls: 'num', render: (r) => `${num(r.dienTich)} m²` },
-      { label: 'Trạng thái', render: (r) => badge(r.trangThai) },
-      { label: 'Ghi chú', render: (r) => esc(r.ghiChu || '') },
-      { label: '', render: (r) => actions(btn('view', r.id, 'Chi tiết'), btn('edit', r.id, 'Sửa'), btn('del', r.id, 'Xóa', 'danger')) },
-    ], rows)}`;
-  const reload = () => apartments(view, {
-    q: $('#fQ').value.trim(), tang: $('#fTang').value, loaiCan: $('#fLoai').value, trangThai: $('#fTT').value,
-  });
-  $('#fGo').onclick = reload;
-  $('#fQ').onkeydown = (e) => { if (e.key === 'Enter') reload(); };
+async function apartments(view, params = {}) {
+  view.innerHTML = `<div class="stats kpi-strip" id="aptKpi"></div>
+    <p class="hint">Cấu trúc BlueMoon: tầng 1 ki-ốt · tầng 2–5 dịch vụ/kỹ thuật · tầng 6–29 căn hộ · tầng 30 penthouse. Chọn tầng, bấm một căn để xem và sửa thông tin ngay bên phải.</p>
+    <div id="aptEx"></div>`;
+  const kpi = (apts) => {
+    const n = (k) => apts.filter((c) => c.trangThai === k).length;
+    const share = (k) => (apts.length ? Math.round((n(k) / apts.length) * 100) : 0);
+    $('#aptKpi').innerHTML = `
+      <div class="stat"><span>Tổng số căn</span><strong>${num(apts.length)}</strong><small>${new Set(apts.map((c) => c.tang)).size} tầng · ${num(apts.reduce((s, c) => s + Number(c.dienTich), 0))} m²</small></div>
+      <div class="stat ok"><span>Đang ở</span><strong>${num(n('DANG_O'))}</strong><small>${share('DANG_O')}% tổng số căn</small></div>
+      <div class="stat info"><span>Cho thuê</span><strong>${num(n('CHO_THUE'))}</strong><small>${share('CHO_THUE')}% tổng số căn</small></div>
+      <div class="stat muted"><span>Trống</span><strong>${num(n('TRONG'))}</strong><small>${share('TRONG')}% tổng số căn</small></div>`;
+  };
   const form = (c = {}) => [
     { name: 'soCan', label: 'Số căn', required: true, value: c.soCan },
     { name: 'tang', label: 'Tầng (1–30)', type: 'number', min: 1, max: 30, required: true, value: c.tang },
     { name: 'dienTich', label: 'Diện tích (m²)', type: 'number', step: '0.01', min: 1, required: true, value: c.dienTich },
     { name: 'loaiCan', label: 'Loại căn', type: 'select', options: LOAI_CAN, required: true, value: c.loaiCan || 'CAN_HO' },
     { name: 'trangThai', label: 'Trạng thái', type: 'select', options: TT_CAN, required: true, value: c.trangThai || 'TRONG' },
-    { name: 'ghiChu', label: 'Ghi chú', value: c.ghiChu },
+    { name: 'ghiChu', label: 'Ghi chú', value: c.ghiChu, full: true },
   ];
-  bind(view, {
-    add: async () => {
-      if (await formModal('Thêm căn hộ', form(), { onSubmit: (v) => api('/api/admin/apartments', { method: 'POST', body: v }) })) {
-        invalidate('apartments'); toast('Đã thêm căn hộ'); reload();
+  const loadData = async () => {
+    const [base, invoicesRows] = await Promise.all([loadExplorerData(), api('/api/admin/invoices')]);
+    kpi(base.apts);
+    return { ...base, invoices: invoicesRows };
+  };
+  await mountExplorer($('#aptEx'), {
+    mode: 'apartments',
+    params,
+    loadData,
+    aptFields: form,
+    onAction: async (act, p) => {
+      if (act === 'addApt') {
+        const ok = await formModal('Thêm căn hộ', form(), { onSubmit: (v) => api('/api/admin/apartments', { method: 'POST', body: v }) });
+        if (ok) { invalidate('apartments'); toast('Đã thêm căn hộ ' + ok.soCan); }
+        return Boolean(ok);
       }
-    },
-    edit: async (id) => {
-      const c = rows.find((r) => String(r.id) === id);
-      if (await formModal('Sửa căn hộ ' + c.soCan, form(c), { onSubmit: (v) => api('/api/admin/apartments/' + id, { method: 'PUT', body: v }) })) {
-        invalidate('apartments'); toast('Đã cập nhật'); reload();
+      if (act === 'saveApt') {
+        const saved = await api('/api/admin/apartments/' + p.id, { method: 'PUT', body: p.values });
+        invalidate('apartments');
+        toast('Đã cập nhật căn ' + saved.soCan);
+        return true;
       }
-    },
-    del: async (id) => {
-      if (!(await confirmBox('Xóa căn hộ này?'))) return;
-      await api('/api/admin/apartments/' + id, { method: 'DELETE' });
-      invalidate('apartments'); toast('Đã xóa'); reload();
-    },
-    view: async (id) => {
-      const d = await api('/api/admin/apartments/' + id);
-      infoModal(`Căn hộ ${d.canHo.soCan}`, `
-        <p>Tầng ${d.canHo.tang} · ${label(d.canHo.loaiCan)} · ${num(d.canHo.dienTich)} m² · ${badge(d.canHo.trangThai)}</p>
-        <h4>Nhân khẩu đang cư trú</h4>
-        ${table([
-          { label: 'Họ tên', render: (r) => esc(r.hoTen) },
-          { label: 'Quan hệ', render: (r) => label(r.quanHeChuHo) },
-          { label: 'Cư trú', render: (r) => badge(r.loaiCuTru) },
-          { label: 'Từ ngày', render: (r) => date(r.tuNgay) },
-        ], d.thanhVien, 'Chưa có cư dân')}
-        <h4>Phương tiện</h4>
-        ${table([
-          { label: 'Biển số', render: (r) => esc(r.bienSo) },
-          { label: 'Loại', render: (r) => label(r.loaiXe) },
-          { label: 'Chủ xe', render: (r) => esc(r.chuXe || '') },
-        ], d.phuongTien, 'Không có phương tiện')}`);
+      if (act === 'delApt') {
+        if (!(await confirmBox(`Xóa căn hộ ${p.apt.soCan}?`))) return false;
+        await api('/api/admin/apartments/' + p.canHoId, { method: 'DELETE' });
+        invalidate('apartments');
+        toast('Đã xóa căn ' + p.apt.soCan);
+        return true;
+      }
+      return false;
     },
   });
 }
@@ -554,7 +537,6 @@ async function fees(view) {
 // ======================= Hóa đơn & Thanh toán / Invoices & payments =======================
 async function invoices(view, tab = 'invoices', f = {}) {
   const body = tabs(view, [['invoices', 'Hóa đơn'], ['payments', 'Lịch sử thanh toán']], tab, (t) => invoices(view, t));
-  const periods = await periodOptions();
   if (tab === 'payments') {
     const rows = await api('/api/admin/payments');
     body.innerHTML = `<div class="toolbar"><span class="hint">${rows.length} giao dịch</span><span class="spacer"></span>
@@ -572,73 +554,7 @@ async function invoices(view, tab = 'invoices', f = {}) {
     bind(view, { xlsxPay: () => download('/api/admin/export/payments', 'thanh-toan.xlsx') });
     return;
   }
-  const apiF = { ...f };
-  if (f.trangThai === 'CON_NO') delete apiF.trangThai;
-  let rows = await api('/api/admin/invoices' + qs(apiF));
-  if (f.trangThai === 'CON_NO') rows = rows.filter((r) => r.trangThai !== 'DA_NOP');
-  const total = rows.reduce((s, r) => s + Number(r.tongTien), 0);
-  const paid = rows.reduce((s, r) => s + Number(r.daThanhToan), 0);
-  body.innerHTML = `<div class="toolbar">
-      <select id="iDot">${options(periods, f.dotThuId, 'Tất cả đợt thu')}</select>
-      <select id="iTT">${options([['CON_NO', 'Còn nợ (chưa nộp + nộp một phần)'], 'CHUA_NOP', 'NOP_MOT_PHAN', 'DA_NOP'], f.trangThai, 'Mọi trạng thái')}</select>
-      <button class="btn ghost" id="iGo">Lọc</button><span class="spacer"></span>
-      <button class="btn ghost" data-act="xlsx">⬇ Xuất Excel hóa đơn</button>
-      <button class="btn primary" data-act="generate">⚡ Lập hóa đơn hàng loạt</button></div>
-    <p class="hint">${rows.length} hóa đơn · Phải thu <b>${money(total)}</b> · Đã thu <b>${money(paid)}</b> · Còn nợ <b>${money(total - paid)}</b></p>
-    ${table([
-      { label: 'Mã hóa đơn', render: (r) => `<code>${esc(r.maHoaDon)}</code>` },
-      { label: 'Căn', render: (r) => `<strong>${esc(r.soCan)}</strong>` },
-      { label: 'Đợt thu', render: (r) => esc(r.dotThu) },
-      { label: 'Tổng tiền', cls: 'num', render: (r) => money(r.tongTien) },
-      { label: 'Đã thu', cls: 'num', render: (r) => money(r.daThanhToan) },
-      { label: 'Còn nợ', cls: 'num', render: (r) => money(r.conNo) },
-      { label: 'Trạng thái', render: (r) => badge(r.trangThai) },
-      { label: 'Hạn nộp', render: (r) => date(r.hanNop) },
-      { label: '', render: (r) => actions(btn('detail', r.id, 'Chi tiết'), r.trangThai !== 'DA_NOP' ? btn('pay', r.id, 'Thu tiền', 'primary') : '') },
-    ], rows)}`;
-  const reload = () => invoices(view, 'invoices', { dotThuId: $('#iDot').value, trangThai: $('#iTT').value });
-  $('#iGo').onclick = reload;
-  bind(view, {
-    xlsx: () => download('/api/admin/export/invoices' + qs({ dotThuId: $('#iDot').value }), 'hoa-don.xlsx'),
-    generate: async () => {
-      const open = (await lookup('periods', '/api/admin/periods', true)).filter((d) => d.trangThai === 'MO' && d.loai === 'HANG_THANG').map((d) => [d.id, d.ten]);
-      const r = await formModal('Lập hóa đơn hàng loạt', [
-        { type: 'html', html: '<p class="hint">Hệ thống lập hóa đơn cho mọi căn đang sử dụng (không phải "Trống"): phí dịch vụ & quản lý theo m², phí gửi xe theo số xe đăng ký, điện/nước/internet theo chỉ số tiện ích của đợt. Căn đã có hóa đơn sẽ được bỏ qua.</p>' },
-        { name: 'dotThuId', label: 'Đợt thu hàng tháng (đang mở)', type: 'select', options: open, required: true, full: true },
-      ], { submitText: 'Lập hóa đơn', onSubmit: (v) => api('/api/admin/invoices/generate', { method: 'POST', body: { dotThuId: Number(v.dotThuId) } }) });
-      if (r) { toast(`Đã lập ${r.soHoaDonTao} hóa đơn, bỏ qua ${r.soBoQua}. Tổng ${money(r.tongTien)}`); reload(); }
-    },
-    detail: async (id) => {
-      const h = await api('/api/admin/invoices/' + id);
-      const pays = await api('/api/admin/payments' + qs({ hoaDonId: id }));
-      infoModal('Hóa đơn ' + h.maHoaDon, invoiceDetailHtml(h, pays));
-    },
-    pay: async (id) => {
-      const h = rows.find((x) => String(x.id) === id);
-      const r = await formModal(`Thu tiền — ${h.maHoaDon}`, [
-        { type: 'html', html: `<p>Căn <b>${esc(h.soCan)}</b> · Tổng ${money(h.tongTien)} · Đã thu ${money(h.daThanhToan)} · <b>Còn nợ ${money(h.conNo)}</b></p>` },
-        { name: 'soTien', label: 'Số tiền thu (đ)', type: 'number', min: 1, step: '1', required: true, value: Number(h.conNo) },
-        { name: 'phuongThuc', label: 'Phương thức', type: 'select', options: ['TIEN_MAT', 'CHUYEN_KHOAN', 'QR'], required: true, value: 'TIEN_MAT' },
-        { name: 'nguoiNop', label: 'Người nộp' },
-        { name: 'maGiaoDich', label: 'Mã giao dịch (nếu chuyển khoản)' },
-        { name: 'ghiChu', label: 'Ghi chú', full: true },
-      ], { submitText: 'Ghi nhận thanh toán', onSubmit: (v) => api('/api/admin/payments', { method: 'POST', body: { ...v, hoaDonId: Number(id) } }) });
-      if (r) { toast(`Đã ghi nhận ${money(r.soTien)} — hóa đơn: ${label(r.trangThaiHoaDon)}`); reload(); }
-    },
-  });
-}
-
-function invoiceDetailHtml(h, pays = []) {
-  return `<p>Căn <b>${esc(h.soCan)}</b> · ${esc(h.dotThu)} · Hạn nộp ${date(h.hanNop)} · ${badge(h.trangThai)}</p>
-    ${groupedLines(h.chiTiet || [])}
-    <div class="totals"><span>Tổng: <b>${money(h.tongTien)}</b></span><span>Đã thu: <b>${money(h.daThanhToan)}</b></span><span>Còn nợ: <b>${money(h.conNo)}</b></span></div>
-    <h4>Thanh toán</h4>
-    ${table([
-      { label: 'Thời điểm', render: (r) => dateTime(r.thoiDiem) },
-      { label: 'Số tiền', cls: 'num', render: (r) => money(r.soTien) },
-      { label: 'Phương thức', render: (r) => label(r.phuongThuc) },
-      { label: 'Mã GD', render: (r) => esc(r.maGiaoDich || '') },
-    ], pays, 'Chưa có thanh toán')}`;
+  await mountInvoiceBoard(body, { params: f });
 }
 
 // ======================= Phương tiện & Tiện ích / Vehicles & utilities =======================
@@ -710,8 +626,8 @@ async function vehicles(view, tab = 'vehicles', f = {}) {
 async function notifications(view) {
   const rows = await api('/api/admin/notifications');
   view.innerHTML = `<div class="toolbar"><small class="hint">${rows.length} thông báo · bấm vào tiêu đề để xem nội dung đầy đủ</small><span class="spacer"></span><button class="btn primary" data-act="add">+ Gửi thông báo</button></div>
-    ${pagedList(rows, (t) => `<details class="note acc-note"><summary>${badge(t.loai)}<strong>${esc(t.tieuDe)}</strong>
-      <span class="spacer"></span><small>${t.soCan ? 'Căn ' + esc(t.soCan) : 'Toàn chung cư'} · ${dateTime(t.createdAt)}</small></summary>
+    ${pagedList(rows, (t) => `<details class="note acc-note"><summary>${badge(t.loai)}${t.soCan ? `<span class="apt-tag" title="Thông báo riêng cho căn ${esc(t.soCan)}">${icon('building', 12)} Căn ${esc(t.soCan)}</span>` : ''}<strong>${esc(t.tieuDe)}</strong>
+      <span class="spacer"></span><small>${t.soCan ? 'Gửi riêng' : 'Toàn chung cư'} · ${dateTime(t.createdAt)}</small></summary>
       <p>${esc(t.noiDung)}</p><div class="row-actions">${btn('del', t.id, 'Xóa thông báo', 'danger')}</div></details>`, { empty: 'Chưa có thông báo' })}`;
   bind(view, {
     add: async () => {
@@ -786,7 +702,7 @@ const VIEWS = {
   apartments: (v, p) => apartments(v, p),
   people: (v, p) => people(v, p.tab || 'byfloor', p),
   fees: (v) => fees(v),
-  invoices: (v, p) => invoices(v, p.tab || 'invoices', { dotThuId: p.dotThuId, trangThai: p.trangThai }),
+  invoices: (v, p) => invoices(v, p.tab || 'invoices', { dotThuId: p.dotThuId, trangThai: p.trangThai, q: p.q }),
   vehicles: (v, p) => vehicles(v, p.tab || 'vehicles', { canHoId: p.canHoId }),
   notifications: (v) => notifications(v),
   feedback: (v, p) => feedback(v, { trangThai: p.trangThai }),

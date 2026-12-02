@@ -168,7 +168,7 @@ Mã yêu cầu dùng trong ma trận truy vết. “Đã cài” nghĩa là có 
 | **NFR-06** | Sao lưu và phục hồi (vận hành) | Dữ liệu MySQL nằm trên volume Docker `bluemoon-mysql-data`. `docker compose down` **giữ** volume; `docker compose down -v` **xóa** toàn bộ dữ liệu. Sao lưu do nhóm vận hành thực hiện bằng `mysqldump` / backup volume (ứng dụng **không** có màn hình sao lưu riêng). | `docker-compose.yml`, README |
 | **NFR-07** | Hiệu năng và sẵn sàng | Chỉ mục đã tạo trên tầng, tên cư dân, cư trú hiệu lực, xe theo căn, trạng thái hóa đơn/phản ánh, thời điểm thanh toán, thông báo. Nginx gzip cho CSS/JS/JSON. JVM `-XX:MaxRAMPercentage=75`. Thời điểm xử lý UTC. Hệ thống hướng tới phục vụ liên tục (container tự khởi động lại). Không cam kết SLA số mili giây vì chưa đo tải chính thức. | `V1__init.sql`, Dockerfiles, `nginx.conf` |
 | **NFR-08** | Giao diện lỗi thống nhất | Lỗi trả JSON (`status`, `error`, `message`, `path`, …). Mã thường gặp: 400 dữ liệu sai, 401 chưa đăng nhập/sai mật khẩu, 403 sai quyền, 404 không tìm thấy, 409 trùng hoặc xung đột. | `GlobalExceptionHandler`, `ApiException` |
-| **NFR-09** | Kiểm thử tự động và CI | 90 test JUnit 5 chạy trên H2 (chế độ MySQL) không cần MySQL thật. CI chạy `mvn -B test` khi push `main`/`feat/**` và khi mở PR vào `main`. | xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md), `.github/workflows/ci.yml` |
+| **NFR-09** | Kiểm thử tự động và CI | 92 test JUnit 5 chạy trên H2 (chế độ MySQL) không cần MySQL thật. CI chạy `mvn -B test` khi push `main`/`feat/**` và khi mở PR vào `main`. | xem [03-Test-Plan-and-Report.md](03-Test-Plan-and-Report.md), `.github/workflows/ci.yml` |
 | **NFR-10** | CORS và proxy | Backend cho phép origin `http://localhost:3000`, `http://127.0.0.1:3000`. Trình duyệt gọi API cùng origin qua Nginx (`/api/` → `backend:8080`). | `SecurityConfig`, `FrontEnd/nginx.conf` |
 
 ---
@@ -357,7 +357,7 @@ Số liệu đo được trên Docker Desktop HH315 lúc 19:31 (Asia/Bangkok) ng
 | FR-OPS-01, FR-OPS-02 | — | HealthController, OpenApiConfig | `healthIsPublic`, `swaggerDocsArePublic`; Smoke Test health 200 UP |
 | NFR-01, NFR-02 | UC01 | Sequence 1, SecurityConfig | `adminEndpointWithoutTokenReturns401Json`, `invalidTokenReturns401`, `residentIsForbiddenFromAdminButSeesOwnData`; `JwtServiceTest` (4) |
 | NFR-04, NFR-05 | — | SDD triển khai Docker | Job CI `docker-validate`; Smoke Test 3 container `healthy` |
-| NFR-09 | — | CI `backend-test` | 90/90 PASS (Surefire) |
+| NFR-09 | — | CI `backend-test` | 92/92 PASS (Surefire) |
 
 ---
 

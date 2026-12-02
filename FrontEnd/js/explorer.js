@@ -2,7 +2,7 @@
 // Shared apartment explorer: floor selector → grid of apartment cards → right-hand detail drawer.
 // Mẫu thiết kế tham khảo / design references: unit-availability floor maps (REMS, Nana UI Unit Map, PG Master),
 // master–detail drawer pattern (PatternFly, UL Design System): xem docs/05-UX-Research.md.
-import { esc, date, dateTime, label, badge, num, money, toast } from './ui.js';
+import { esc, date, dateTime, label, badge, num, money, toast, fieldHtml, showFieldErrors, clearFieldErrors } from './ui.js';
 import { icon } from './icons.js';
 
 const norm = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
@@ -12,14 +12,15 @@ const STATUS = [['ALL', 'Tất cả'], ['DANG_O', 'Đang ở'], ['CHO_THUE', 'Ch
 const MAX_SEARCH_RESULTS = 60;
 
 /**
- * mode: 'people' | 'vehicles'
+ * mode: 'people' | 'vehicles' | 'apartments'
+ * aptFields(apt): các ô của biểu mẫu sửa căn hộ ngay trong ngăn chi tiết (mode 'apartments')
  * loadData(): Promise<{apts, residencies, vehicles, accounts, moveOuts?, requests?}>
  * onAction(action, payload): Promise<boolean> — trả true nếu dữ liệu đã đổi (explorer tự tải lại).
  */
-export async function mountExplorer(root, { mode, params = {}, loadData, onAction }) {
+export async function mountExplorer(root, { mode, params = {}, loadData, onAction, aptFields = () => [] }) {
   let data = await loadData();
   let idx;
-  const st = { tang: Number(params.tang) || null, q: params.q || '', status: 'ALL', onlyVehicles: false, sel: params.canHoId ? Number(params.canHoId) : null };
+  const st = { tang: Number(params.tang) || null, q: params.q || '', status: 'ALL', loai: '', editing: false, onlyVehicles: false, sel: params.canHoId ? Number(params.canHoId) : null };
 
   function index() {
     const by = (rows, key) => rows.reduce((m, r) => (m.get(r[key]) ? m.get(r[key]).push(r) : m.set(r[key], [r]), m), new Map());
@@ -31,7 +32,15 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
       pending: by((data.requests || []).filter((r) => r.trangThai === 'CHO_DUYET'), 'canHoId'),
       apt: new Map(data.apts.map((c) => [c.id, c])),
       floors: new Map(),
+      debt: new Map(),
     };
+    for (const h of data.invoices || []) {
+      if (!(Number(h.conNo) > 0)) continue;
+      const e = idx.debt.get(h.canHoId) || { total: 0, list: [] };
+      e.total += Number(h.conNo);
+      e.list.push(h);
+      idx.debt.set(h.canHoId, e);
+    }
     for (const c of data.apts) {
       if (!idx.floors.has(c.tang)) idx.floors.set(c.tang, []);
       idx.floors.get(c.tang).push(c);
@@ -43,6 +52,8 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
   const moveOutsOf = (c) => idx.moveOuts.get(c.id) || [];
   const pendingOf = (c) => idx.pending.get(c.id) || [];
   const headOf = (c) => membersOf(c).find((m) => m.laChuHo);
+  const debtOf = (c) => idx.debt.get(c.id);
+  const compact = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1).replace('.0', '') + ' tr' : Math.max(1, Math.round(v / 1e3)) + ' k');
 
   index();
   if (st.sel && idx.apt.get(st.sel)) st.tang = idx.apt.get(st.sel).tang;
@@ -54,9 +65,11 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
     <div class="ex-main">
       <div class="ex-tools">
         <label class="search"><span class="search-ic">${icon('search', 16)}</span>
-          <input id="exQ" type="search" autocomplete="off" placeholder="Tìm số căn, chủ hộ, thành viên${mode === 'vehicles' ? ', biển số' : ''}…" value="${esc(st.q)}"></label>
+          <input id="exQ" type="search" autocomplete="off" placeholder="Tìm số căn, chủ hộ, thành viên${mode === 'vehicles' ? ', biển số' : ''}${mode === 'apartments' ? ', ghi chú' : ''}…" value="${esc(st.q)}"></label>
         <div class="seg" id="exSeg" role="group" aria-label="Lọc theo trạng thái"></div>
         ${mode === 'vehicles' ? '<label class="check"><input type="checkbox" id="exVeh"> Chỉ căn có xe</label>' : ''}
+        ${mode === 'apartments' ? `<select id="exLoai" aria-label="Lọc theo loại căn"><option value="">Tất cả loại căn</option>${['KIOT', 'DICH_VU', 'CAN_HO', 'PENTHOUSE'].map((k) => `<option value="${k}">${label(k)}</option>`).join('')}</select>
+          <span class="spacer"></span><button type="button" class="btn primary" data-ex="addApt">${icon('plus', 15)} Thêm căn hộ</button>` : ''}
       </div>
       <div class="floor-chips" id="exChips" role="group" aria-label="Chọn tầng"></div>
       <div class="ex-summary" id="exSummary"></div>
@@ -78,7 +91,7 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
     } else {
       list = idx.floors.get(st.tang) || [];
     }
-    return list;
+    return st.loai ? list.filter((c) => c.loaiCan === st.loai) : list;
   };
   const passFilters = (c) => (st.status === 'ALL' || c.trangThai === st.status) && (!st.onlyVehicles || vehiclesOf(c).length > 0);
 
@@ -118,11 +131,13 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
       <span class="m m-veh" title="${xm} xe máy">${icon('bike', 14)}${xm}</span>
       <span class="m m-veh" title="${ot} ô tô">${icon('car', 14)}${ot}</span>
       ${acc ? `<span class="m acc" title="Đã có tài khoản đăng nhập">${icon('key', 13)}</span>` : ''}
+      ${debtOf(c) ? `<span class="m m-debt" title="Còn nợ ${money(debtOf(c).total)} (${debtOf(c).list.length} hóa đơn)">${icon('card', 13)}${compact(debtOf(c).total)}</span>` : ''}
       ${pendingOf(c).length ? `<span class="m m-pend" title="${pendingOf(c).length} yêu cầu xe chờ duyệt">${icon('clock', 13)}${pendingOf(c).length}</span>` : ''}`;
     return `<button type="button" class="apt-card st-${c.trangThai} ${vacant ? 'is-vacant' : ''} ${st.sel === c.id ? 'sel' : ''}" data-apt="${c.id}" aria-pressed="${st.sel === c.id}">
       <span class="apt-top"><strong>${esc(c.soCan)}</strong><span class="pill st-${c.trangThai}">${label(c.trangThai)}</span></span>
       <span class="apt-sub">${showFloor ? 'Tầng ' + c.tang + ' · ' : ''}${num(c.dienTich)} m² · ${label(c.loaiCan)}</span>
       ${who}
+      ${mode === 'apartments' && c.ghiChu && (vacant || !nobody) ? `<span class="apt-note" title="${esc(c.ghiChu)}">${esc(c.ghiChu)}</span>` : ''}
       <span class="apt-meta">${chips}</span>
     </button>`;
   }
@@ -148,6 +163,7 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
     const c = st.sel ? idx.apt.get(st.sel) : null;
     root.querySelector('.explorer').classList.toggle('has-drawer', Boolean(c));
     if (!c) { el.hidden = true; el.innerHTML = ''; return; }
+    if (mode === 'apartments') return renderAptDrawer(el, c, focus);
     const members = membersOf(c);
     const veh = vehiclesOf(c);
     const head = headOf(c);
@@ -214,6 +230,52 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
     if (focus) el.querySelector('[data-ex=close]').focus();
   }
 
+  // ---------- Ngăn chi tiết của màn Căn hộ: thông tin + sửa tại chỗ + tóm tắt cư dân/xe/công nợ ----------
+  function renderAptDrawer(el, c, focus) {
+    const members = membersOf(c);
+    const veh = vehiclesOf(c);
+    const debt = debtOf(c);
+    const acc = idx.account.get(c.id);
+    const xm = veh.filter((v) => v.loaiXe === 'XE_MAY').length;
+    const info = st.editing
+      ? `<form class="form-grid dr-form" data-apt-form="${c.id}" novalidate>${aptFields(c).map(fieldHtml).join('')}
+          <div class="form-actions full"><button type="button" class="btn ghost" data-ex="cancelEdit">Hủy</button>
+          <button type="submit" class="btn primary">Lưu thay đổi</button></div>
+          <div class="form-error full" hidden></div></form>`
+      : `<dl class="kv"><dt>Số căn</dt><dd><strong>${esc(c.soCan)}</strong></dd><dt>Tầng</dt><dd>${c.tang}</dd>
+          <dt>Loại căn</dt><dd>${label(c.loaiCan)}</dd><dt>Diện tích</dt><dd>${num(c.dienTich)} m²</dd>
+          <dt>Trạng thái</dt><dd>${badge(c.trangThai)}</dd><dt>Ghi chú</dt><dd>${esc(c.ghiChu || '—')}</dd>
+          <dt>Tài khoản</dt><dd>${acc ? `${esc(acc.tenDangNhap)} ${acc.kichHoat ? '<span class="badge ok">Hoạt động</span>' : '<span class="badge bad">Khóa</span>'}` : '<span class="hint">Chưa cấp</span>'}</dd></dl>`;
+    const infoSec = `<section class="dr-sec"><div class="dr-sec-h"><h4>${icon('building', 15)} Thông tin căn hộ</h4>
+        ${st.editing ? '' : `<button class="btn ghost sm" data-ex="editApt">${icon('pencil', 14)} Sửa</button>`}</div>${info}</section>`;
+    const shownMembers = members.slice(0, 5);
+    const peopleSec = `<section class="dr-sec"><div class="dr-sec-h"><h4>${icon('users', 15)} Cư dân <span class="count">${members.length}</span></h4>
+        <button class="btn ghost sm" data-ex="goPeople">Quản lý ›</button></div>
+      ${members.length ? `<ul class="dr-list">${shownMembers.map((m) => `<li><span class="avatar ${m.laChuHo ? 'head' : ''}">${esc(initials(m.hoTen))}</span>
+          <div class="grow"><strong>${esc(m.hoTen)}</strong>${m.laChuHo ? ' <span class="badge ok">Chủ hộ</span>' : ''}
+          <small>${label(m.quanHeChuHo)} · ${label(m.loaiCuTru)}</small></div></li>`).join('')}</ul>${members.length > shownMembers.length ? `<p class="hint">…và ${members.length - shownMembers.length} người khác</p>` : ''}`
+        : '<div class="dr-empty">Chưa có cư dân đang cư trú</div>'}</section>`;
+    const vehSec = `<section class="dr-sec"><div class="dr-sec-h"><h4>${icon('bike', 15)} Phương tiện <span class="count">${veh.length}</span></h4>
+        <button class="btn ghost sm" data-ex="goVehicles">Quản lý ›</button></div>
+      ${veh.length ? `<p>${xm} xe máy · ${veh.length - xm} ô tô</p>` : '<div class="dr-empty">Chưa đăng ký phương tiện</div>'}</section>`;
+    const debtSec = data.invoices ? `<section class="dr-sec"><div class="dr-sec-h"><h4>${icon('card', 15)} Công nợ</h4>
+        <button class="btn ghost sm" data-ex="goInvoices">Hóa đơn ›</button></div>
+      ${debt ? `<p><strong class="neg">${money(debt.total)}</strong> còn nợ · ${debt.list.length} hóa đơn</p>
+        <ul class="dr-list">${debt.list.slice(0, 3).map((h) => `<li><div class="grow"><code>${esc(h.maHoaDon)}</code><small>${esc(h.dotThu)} · hạn ${date(h.hanNop)}</small></div>
+          <div class="num-col"><strong>${money(h.conNo)}</strong>${badge(h.trangThai)}</div></li>`).join('')}</ul>`
+        : '<p class="ok-text">Không còn nợ</p>'}</section>` : '';
+    const dangerSec = `<section class="dr-sec dr-danger"><div class="dr-sec-h"><h4>${icon('trash', 15)} Xóa căn hộ</h4></div>
+      <p class="hint">Không xóa được căn đang có cư dân — hãy dùng “Chuyển đi” ở màn Cư dân &amp; Cư trú trước.</p>
+      <div class="dr-actions"><button class="btn danger sm" data-ex="delApt" data-apt="${c.id}">${icon('trash', 14)} Xóa căn hộ…</button></div></section>`;
+    el.hidden = false;
+    el.setAttribute('aria-label', 'Chi tiết căn ' + c.soCan);
+    el.innerHTML = `<div class="dr-head"><div><h3>Căn ${esc(c.soCan)}</h3>
+        <small>Tầng ${c.tang} · ${num(c.dienTich)} m² · ${label(c.loaiCan)}</small></div>
+        ${badge(c.trangThai)}<button class="icon-btn" data-ex="close" aria-label="Đóng chi tiết">${icon('x', 18)}</button></div>
+      <div class="dr-body">${infoSec}${peopleSec}${vehSec}${debtSec}${dangerSec}</div>`;
+    if (focus) el.querySelector('[data-ex=close]').focus();
+  }
+
   // Ghi căn đang mở vào URL (#people?canHoId=…) để tải lại / chia sẻ liên kết; replaceState không kích hoạt hashchange.
   function syncUrl(id) {
     const [path, query = ''] = (location.hash || '').split('?');
@@ -226,6 +288,7 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
 
   function select(id, focus = true) {
     st.sel = id;
+    st.editing = false;
     syncUrl(id);
     renderGrid();
     renderDrawer(focus);
@@ -233,6 +296,7 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
   function closeDrawer() {
     const was = st.sel;
     st.sel = null;
+    st.editing = false;
     syncUrl(null);
     renderGrid();
     renderDrawer();
@@ -243,6 +307,7 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
   async function refresh() {
     data = await loadData();
     index();
+    if (st.sel && !idx.apt.get(st.sel)) { st.sel = null; st.editing = false; syncUrl(null); }
     renderAll();
   }
   function renderAll() {
@@ -268,6 +333,12 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
     const b = e.target.closest('[data-ex]');
     if (!b) return;
     if (b.dataset.ex === 'close') return closeDrawer();
+    if (b.dataset.ex === 'editApt') { st.editing = true; renderDrawer(); const f = $q('#exDrawer input'); if (f) f.focus(); return; }
+    if (b.dataset.ex === 'cancelEdit') { st.editing = false; return renderDrawer(); }
+    const selApt = st.sel && idx.apt.get(st.sel);
+    if (b.dataset.ex === 'goPeople' && selApt) { location.hash = `#people?canHoId=${selApt.id}`; return; }
+    if (b.dataset.ex === 'goVehicles' && selApt) { location.hash = `#vehicles?canHoId=${selApt.id}`; return; }
+    if (b.dataset.ex === 'goInvoices' && selApt) { location.hash = `#invoices?q=${encodeURIComponent(selApt.soCan)}`; return; }
     const canHoId = Number(b.dataset.apt || st.sel);
     const apt = idx.apt.get(canHoId);
     const payload = {
@@ -288,6 +359,39 @@ export async function mountExplorer(root, { mode, params = {}, loadData, onActio
       b.disabled = false;
     }
   });
+  root.addEventListener('submit', async (e) => {
+    const form = e.target.closest('form[data-apt-form]');
+    if (!form) return;
+    e.preventDefault();
+    const id = Number(form.dataset.aptForm);
+    const apt = idx.apt.get(id);
+    const values = {};
+    for (const f of aptFields(apt)) {
+      if (f.type === 'html') continue;
+      let v = form.elements[f.name].value.trim();
+      if (v === '') v = null;
+      if (v !== null && f.type === 'number') v = Number(v);
+      values[f.name] = v;
+    }
+    const btn = form.querySelector('[type=submit]');
+    btn.disabled = true;
+    clearFieldErrors(form);
+    try {
+      if (await onAction('saveApt', { canHoId: id, id, apt, values })) {
+        st.editing = false;
+        await refresh();
+        const a = idx.apt.get(id);
+        if (a && !st.q.trim() && a.tang !== st.tang) { st.tang = a.tang; renderAll(); }
+      }
+    } catch (err) {
+      const box = form.querySelector('.form-error');
+      box.hidden = false;
+      box.textContent = showFieldErrors(form, err) ? 'Vui lòng kiểm tra lại các ô được đánh dấu.' : err.message;
+      btn.disabled = false;
+    }
+  });
+  const loai = $q('#exLoai');
+  if (loai) loai.addEventListener('change', () => { st.loai = loai.value; renderSeg(); renderGrid(); });
   $q('#exQ').addEventListener('input', (e) => {
     st.q = e.target.value;
     renderSeg();
