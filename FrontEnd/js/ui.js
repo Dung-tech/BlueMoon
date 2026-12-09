@@ -241,38 +241,123 @@ export async function confirmBox(message) {
 
 /** Khung trang: sidebar + nội dung / app shell with sidebar navigation */
 export function shell({ user, title, nav, onNavigate }) {
+  const accountName = user.hoTen || label(user.role);
+  const accountContext = user.soCan ? 'Căn ' + user.soCan : label(user.role);
   document.body.innerHTML = `
-  <div class="app">
-    <aside class="sidebar" id="sidebar">
-      <div class="brand"><span class="logo">${icon('moon', 22)}</span><div><strong>BlueMoon</strong><small>${esc(title)}</small></div></div>
-      <nav>${nav.map((n) => `<a href="#${n.id}" data-view="${n.id}">${n.icon}<span>${esc(n.label)}</span></a>`).join('')}</nav>
+  <div class="workspace">
+    <aside class="workspace-sidebar" id="sidebar">
+      <div class="workspace-brand">
+        <span class="workspace-logo">${icon('moon', 22)}</span>
+        <div><strong>BlueMoon</strong><small>${esc(title)}</small></div>
+        <button class="icon-btn workspace-close" id="navClose" type="button" aria-label="Đóng điều hướng">${icon('x', 20)}</button>
+      </div>
+      <nav class="workspace-nav" aria-label="Điều hướng chính">
+        ${nav.map((item) => `
+          ${item.group ? `<h2>${esc(item.group)}</h2>` : ''}
+          <a href="#${item.id}" data-view="${item.id}">${item.icon}<span>${esc(item.label)}</span></a>`).join('')}
+      </nav>
     </aside>
-    <div class="main">
-      <header class="topbar">
-        <button class="icon-btn menu" id="menuBtn" aria-label="Menu">☰</button>
-        <h1 id="viewTitle"></h1>
-        <div class="user"><span class="who">${icon('user', 16)} ${esc(user.hoTen)} <small class="muted">(${esc(user.soCan ? 'Căn ' + user.soCan : label(user.role))})</small></span>
-          <button class="btn ghost sm" id="pwBtn">${icon('lock', 14)} Đổi mật khẩu</button>
-          <button class="btn ghost sm" id="logoutBtn">${icon('logout', 14)} Đăng xuất</button></div>
+    <div class="workspace-backdrop" id="navBackdrop" aria-hidden="true" hidden></div>
+    <main class="workspace-main">
+      <a class="workspace-skip" href="#view">Đến nội dung chính</a>
+      <header class="workspace-bar">
+        <div class="workspace-bar-inner">
+          <button class="icon-btn workspace-menu" id="menuBtn" type="button" aria-label="Mở điều hướng" aria-controls="sidebar" aria-expanded="false">
+            <span class="workspace-menu-icon" aria-hidden="true"></span>
+          </button>
+          <div class="workspace-heading">
+            <span class="workspace-view-icon" id="viewIcon" aria-hidden="true"></span>
+            <h1 id="viewTitle"></h1>
+          </div>
+          <div class="workspace-actions">
+            <button class="theme-toggle" type="button" data-theme-toggle></button>
+            <details class="workspace-account" id="accountMenu">
+              <summary aria-label="Tài khoản ${esc(accountName)}">
+                <span class="workspace-avatar">${icon('user', 17)}</span>
+                <span class="workspace-account-name"><strong>${esc(accountName)}</strong><small>${esc(accountContext)}</small></span>
+                ${icon('chevron', 14, 'workspace-account-arrow')}
+              </summary>
+              <div class="workspace-account-panel">
+                <div class="workspace-account-caption"><strong>${esc(accountName)}</strong><small>${esc(accountContext)}</small></div>
+                <button type="button" id="pwBtn">${icon('lock', 16)} Đổi mật khẩu</button>
+                <button type="button" id="logoutBtn">${icon('logout', 16)} Đăng xuất</button>
+              </div>
+            </details>
+          </div>
+        </div>
       </header>
-      <section id="view" class="view"></section>
-    </div>
+      <section id="view" class="view workspace-view" tabindex="-1" aria-labelledby="viewTitle"></section>
+    </main>
   </div>`;
+  const sidebar = $('#sidebar');
+  const menuButton = $('#menuBtn');
+  const main = $('.workspace-main');
+  const backdrop = $('#navBackdrop');
+  const accountMenu = $('#accountMenu');
+  const view = $('#view');
+  const narrowScreen = window.matchMedia('(max-width: 820px)');
+
+  const setNavigationOpen = (open, returnFocus = false) => {
+    sidebar.classList.toggle('open', open);
+    menuButton.setAttribute('aria-expanded', String(open));
+    backdrop.hidden = !open;
+    main.inert = open;
+    if (open) {
+      accountMenu.open = false;
+      $('#navClose').focus();
+    } else if (returnFocus) {
+      menuButton.focus();
+    }
+  };
+
+  menuButton.addEventListener('click', () => setNavigationOpen(true));
+  $('#navClose').addEventListener('click', () => setNavigationOpen(false, true));
+  backdrop.addEventListener('click', () => setNavigationOpen(false, true));
+  narrowScreen.addEventListener('change', () => setNavigationOpen(false));
+  sidebar.addEventListener('click', (event) => {
+    if (sidebar.classList.contains('open') && event.target.closest('[data-view]')) {
+      setNavigationOpen(false);
+      view.focus();
+    }
+  });
+  $('.workspace-skip').addEventListener('click', (event) => {
+    event.preventDefault();
+    view.focus();
+  });
+
+  document.addEventListener('click', (event) => {
+    if (accountMenu.open && !accountMenu.contains(event.target)) accountMenu.open = false;
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    if (sidebar.classList.contains('open')) setNavigationOpen(false, true);
+    if (accountMenu.open) {
+      accountMenu.open = false;
+      accountMenu.querySelector('summary').focus();
+    }
+  });
+
   $('#logoutBtn').addEventListener('click', logout);
-  $('#menuBtn').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
-  $('#pwBtn').addEventListener('click', () => formModal('Đổi mật khẩu', [
-    { name: 'currentPassword', label: 'Mật khẩu hiện tại', type: 'password', required: true, full: true },
-    { name: 'newPassword', label: 'Mật khẩu mới (≥ 8 ký tự)', type: 'password', required: true, full: true },
-  ], { onSubmit: async (v) => { await changePassword(v.currentPassword, v.newPassword); toast('Đã đổi mật khẩu'); } }));
+  $('#pwBtn').addEventListener('click', async () => {
+    accountMenu.open = false;
+    await formModal('Đổi mật khẩu', [
+      { name: 'currentPassword', label: 'Mật khẩu hiện tại', type: 'password', required: true, full: true },
+      { name: 'newPassword', label: 'Mật khẩu mới (≥ 8 ký tự)', type: 'password', required: true, full: true },
+    ], { onSubmit: async (v) => { await changePassword(v.currentPassword, v.newPassword); toast('Đã đổi mật khẩu'); } });
+    accountMenu.querySelector('summary').focus();
+  });
 
   const go = async () => {
     const { id, params } = parseHash(nav[0].id);
     const item = nav.find((n) => n.id === id) || nav[0];
-    document.querySelectorAll('.sidebar a').forEach((a) => a.classList.toggle('active', a.dataset.view === item.id));
+    sidebar.querySelectorAll('[data-view]').forEach((anchor) => {
+      if (anchor.dataset.view === item.id) anchor.setAttribute('aria-current', 'page');
+      else anchor.removeAttribute('aria-current');
+    });
     $('#viewTitle').textContent = item.label;
-    $('#sidebar').classList.remove('open');
-    const view = $('#view');
-    view.innerHTML = '<div class="loading">Đang tải…</div>';
+    $('#viewIcon').innerHTML = item.icon;
+    setNavigationOpen(false);
+    view.innerHTML = '<div class="loading" role="status">Đang tải…</div>';
     try {
       await onNavigate(item.id, view, id === item.id ? params : {});
     } catch (err) {
@@ -281,6 +366,17 @@ export function shell({ user, title, nav, onNavigate }) {
   };
   window.addEventListener('hashchange', go);
   go();
+}
+
+/** Thẻ chỉ số dùng chung cho tổng quan và cổng cư dân. */
+export function metricCard({ title, value, detail, iconName, tone = '', href }) {
+  const tag = href ? 'a' : 'div';
+  return `<${tag} class="stat metric-stat ${tone}${href ? ' link' : ''}"${href ? ` href="${esc(href)}"` : ''}>
+    <div class="metric-top"><span class="metric-icon">${icon(iconName, 19)}</span>${href ? icon('chevron', 16, 'metric-arrow') : ''}</div>
+    <span class="metric-label">${esc(title)}</span>
+    <strong>${esc(value)}</strong>
+    <small>${esc(detail)}</small>
+  </${tag}>`;
 }
 
 // ---------- Định tuyến hash có tham số, nhóm dữ liệu / hash routing with params, grouping ----------
