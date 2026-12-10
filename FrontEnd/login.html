@@ -5,25 +5,47 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Đăng nhập — BlueMoon</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌙</text></svg>">
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/auth.css">
 </head>
-<body class="login-page">
-  <main class="login-card">
-    <div class="brand big"><span class="logo">🌙</span><div><strong>BlueMoon</strong><small>Hệ thống quản lý chung cư</small></div></div>
-    <p class="muted">Chung cư BlueMoon · Ngã tư Văn Phú · 30 tầng</p>
-    <form id="loginForm" class="form-grid" autocomplete="on">
-      <label class="field full"><span>Tên đăng nhập <small class="muted">(cư dân: số căn hộ, ví dụ 1205)</small></span><input name="username" required autocomplete="username"></label>
-      <label class="field full"><span>Mật khẩu</span><input name="password" type="password" required autocomplete="current-password"></label>
-      <div id="loginError" class="form-error full" hidden></div>
-      <button class="btn primary full big" type="submit">Đăng nhập</button>
-    </form>
-    <div class="demo">
-      <span>Tài khoản demo:</span>
-      <button type="button" class="btn ghost sm" data-demo="admin|Admin@123">Ban quản trị</button>
-      <button type="button" class="btn ghost sm" data-demo="1205|Cudan@123">Cư dân (căn 1205)</button>
-      <button type="button" class="btn ghost sm" data-demo="603|Cudan@123">Cư dân (căn 603)</button>
+<body class="auth-page">
+  <main class="auth-shell">
+    <div class="auth-visual">
+      <div class="auth-visual-caption">
+        <p>Chung cư <strong>BlueMoon</strong></p>
+        <small>Ngã tư Văn Phú · 30 tầng</small>
+      </div>
     </div>
-    <p class="muted small">API docs: <a href="/swagger-ui.html" target="_blank" rel="noopener">Swagger UI</a></p>
+    <section class="auth-panel" aria-labelledby="loginTitle">
+      <div class="auth-toolbar">
+        <div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true"></span>BlueMoon</div>
+        <button class="theme-toggle" type="button" aria-label="Đổi giao diện sáng tối" data-theme-toggle></button>
+      </div>
+      <h1 id="loginTitle">Đăng nhập</h1>
+      <form id="loginForm" class="form-grid auth-form" autocomplete="on">
+        <div class="field full">
+          <label for="loginUsername">Tên đăng nhập</label>
+          <input name="username" id="loginUsername" required autocomplete="username" aria-describedby="usernameHint">
+          <small class="auth-hint" id="usernameHint">Cư dân dùng số căn hộ, ví dụ 1205.</small>
+        </div>
+        <label class="field full">
+          <span>Mật khẩu</span>
+          <input name="password" type="password" required autocomplete="current-password">
+        </label>
+        <div id="loginError" class="form-error full" role="alert" hidden></div>
+        <button class="btn primary full big auth-submit" type="submit">Đăng nhập</button>
+      </form>
+      <fieldset class="auth-demo">
+        <legend>Tài khoản demo</legend>
+        <div class="auth-demo-options">
+          <button type="button" class="btn ghost" data-demo="admin|Admin@123">Ban quản trị</button>
+          <button type="button" class="btn ghost" data-demo="1205|Cudan@123">Cư dân <small>Căn 1205</small></button>
+          <button type="button" class="btn ghost" data-demo="603|Cudan@123">Cư dân <small>Căn 603</small></button>
+        </div>
+      </fieldset>
+      <p class="auth-footer"><a href="/swagger-ui.html" target="_blank" rel="noopener">Tài liệu API trên Swagger UI</a></p>
+    </section>
   </main>
   <script type="module" src="js/login.js"></script>
 </body>

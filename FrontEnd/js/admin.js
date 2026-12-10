@@ -1,7 +1,7 @@
 // admin.js — Giao diện Ban quản trị / Admin console
 import { api, download, openFile, qs } from './api.js';
 import { requireRole } from './auth.js';
-import { $, esc, money, num, date, dateTime, label, badge, options, table, pagedList, toast, formModal, confirmBox, shell, link, groupBy, toggleAll, credentialModal } from './ui.js';
+import { $, esc, money, num, date, dateTime, label, badge, options, table, pagedList, toast, formModal, confirmBox, shell, metricCard, link, groupBy, toggleAll, credentialModal } from './ui.js';
 import { icon } from './icons.js';
 import { mountExplorer } from './explorer.js';
 import { mountRequestQueue } from './vehicle-requests.js';
@@ -10,13 +10,13 @@ import { mountInvoiceBoard } from './invoice-board.js';
 const user = requireRole('ADMIN');
 
 const NAV = [
-  { id: 'overview', label: 'Tổng quan', icon: icon('dashboard') },
+  { id: 'overview', label: 'Tổng quan', icon: icon('dashboard'), group: 'Tòa nhà' },
   { id: 'apartments', label: 'Căn hộ', icon: icon('building') },
   { id: 'people', label: 'Cư dân & Cư trú', icon: icon('users') },
-  { id: 'fees', label: 'Khoản thu & Đợt thu', icon: icon('receipt') },
+  { id: 'fees', label: 'Khoản thu & Đợt thu', icon: icon('receipt'), group: 'Vận hành' },
   { id: 'invoices', label: 'Hóa đơn & Thanh toán', icon: icon('card') },
   { id: 'vehicles', label: 'Phương tiện & Tiện ích', icon: icon('car') },
-  { id: 'notifications', label: 'Thông báo', icon: icon('bell') },
+  { id: 'notifications', label: 'Thông báo', icon: icon('bell'), group: 'Cộng đồng' },
   { id: 'feedback', label: 'Phản ánh', icon: icon('megaphone') },
   { id: 'rules', label: 'Nội quy', icon: icon('book') },
 ];
@@ -57,20 +57,46 @@ function tabs(view, items, active, onChange) {
 // ======================= Tổng quan / Overview =======================
 async function overview(view) {
   const s = await api('/api/admin/stats/overview');
-  const card = (t, v, sub = '', cls = '', href = '') => `<a class="stat link ${cls}" href="${href}" title="Bấm để xem chi tiết"><i class="go">›</i><span>${t}</span><strong>${v}</strong><small>${sub}</small></a>`;
   const maxFee = Math.max(1, ...s.theoKhoanThu.map((k) => Number(k.tongTien)));
+  const metrics = [
+    {
+      title: 'Căn hộ', value: num(s.tongCanHo), iconName: 'building', href: link('apartments'),
+      detail: `${s.canHoDangO} đang ở · ${s.canHoChoThue} cho thuê · ${s.canHoTrong} trống`,
+    },
+    {
+      title: 'Cư dân đang cư trú', value: num(s.tongCuDan), iconName: 'users', href: link('people'),
+      detail: `${s.tamTru} tạm trú · ${s.tamVang} tạm vắng`,
+    },
+    {
+      title: 'Phương tiện', value: num(s.xeMay + s.oTo), iconName: 'car', href: link('vehicles'),
+      detail: `${s.xeMay} xe máy · ${s.oTo} ô tô`,
+    },
+    {
+      title: 'Phản ánh cần xử lý', value: num(s.phanAnhMoi + s.phanAnhDangXuLy), iconName: 'megaphone',
+      href: link('feedback', { trangThai: 'CAN_XU_LY' }), tone: s.phanAnhMoi ? 'warn' : '',
+      detail: `${s.phanAnhMoi} mới · ${s.phanAnhDangXuLy} đang xử lý`,
+    },
+    {
+      title: 'Tổng phải thu', value: money(s.tongPhaiThu), iconName: 'receipt', href: link('invoices'),
+      detail: `${s.tongHoaDon} hóa đơn`,
+    },
+    {
+      title: 'Đã thu', value: money(s.tongDaThu), iconName: 'card', tone: 'ok',
+      href: link('invoices', { tab: 'payments' }), detail: `Tỷ lệ thu ${s.tyLeThu}%`,
+    },
+    {
+      title: 'Còn nợ', value: money(s.tongConNo), iconName: 'clock', tone: 'bad',
+      href: link('invoices', { trangThai: 'CON_NO' }),
+      detail: `${s.hoaDonChuaNop} chưa nộp · ${s.hoaDonNopMotPhan} nộp một phần`,
+    },
+    {
+      title: 'Hóa đơn đã nộp đủ', value: num(s.hoaDonDaNop), iconName: 'check',
+      href: link('invoices', { trangThai: 'DA_NOP' }), detail: `trên ${s.tongHoaDon} hóa đơn`,
+    },
+  ];
   view.innerHTML = `
-    <div class="stats">
-      ${card('Căn hộ', num(s.tongCanHo), `${s.canHoDangO} đang ở · ${s.canHoChoThue} cho thuê · ${s.canHoTrong} trống`, '', link('apartments'))}
-      ${card('Cư dân đang cư trú', num(s.tongCuDan), `${s.tamTru} tạm trú · ${s.tamVang} tạm vắng`, '', link('people'))}
-      ${card('Phương tiện', num(s.xeMay + s.oTo), `${s.xeMay} xe máy · ${s.oTo} ô tô`, '', link('vehicles'))}
-      ${card('Phản ánh cần xử lý', num(s.phanAnhMoi + s.phanAnhDangXuLy), `${s.phanAnhMoi} mới · ${s.phanAnhDangXuLy} đang xử lý`, s.phanAnhMoi ? 'warn' : '', link('feedback', { trangThai: 'CAN_XU_LY' }))}
-      ${card('Tổng phải thu', money(s.tongPhaiThu), `${s.tongHoaDon} hóa đơn`, '', link('invoices'))}
-      ${card('Đã thu', money(s.tongDaThu), `Tỷ lệ thu ${s.tyLeThu}%`, 'ok', link('invoices', { tab: 'payments' }))}
-      ${card('Còn nợ', money(s.tongConNo), `${s.hoaDonChuaNop} chưa nộp · ${s.hoaDonNopMotPhan} nộp một phần`, 'bad', link('invoices', { trangThai: 'CON_NO' }))}
-      ${card('Hóa đơn đã nộp đủ', num(s.hoaDonDaNop), `trên ${s.tongHoaDon} hóa đơn`, '', link('invoices', { trangThai: 'DA_NOP' }))}
-    </div>
-    <div class="grid-2">
+    <div class="stats workspace-metrics">${metrics.map(metricCard).join('')}</div>
+    <div class="grid-2 workspace-overview-panels">
       <div class="card"><h3>Tình hình thu theo đợt</h3>
         ${table([
           { label: 'Đợt thu', render: (r) => `<strong>${esc(r.ten)}</strong><br><small>${esc(r.maDot)}</small>` },

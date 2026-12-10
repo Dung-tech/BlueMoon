@@ -1,16 +1,16 @@
 // resident.js — Cổng cư dân / Resident portal
 import { api, openFile } from './api.js';
 import { requireRole } from './auth.js';
-import { $, esc, money, num, date, dateTime, label, badge, options, table, pagedList, toast, shell, groupedLines, formModal, infoModal, confirmBox, clearFieldErrors, showFieldErrors } from './ui.js';
+import { $, esc, money, num, date, dateTime, label, badge, options, table, pagedList, toast, shell, metricCard, groupedLines, formModal, infoModal, confirmBox, clearFieldErrors, showFieldErrors } from './ui.js';
 import { icon } from './icons.js';
 
 const user = requireRole('RESIDENT', 'ADMIN');
 
 const NAV = [
-  { id: 'apartment', label: 'Thông tin căn hộ', icon: icon('home') },
+  { id: 'apartment', label: 'Thông tin căn hộ', icon: icon('home'), group: 'Căn hộ' },
   { id: 'invoices', label: 'Hóa đơn & Thanh toán', icon: icon('card') },
   { id: 'vehicles', label: 'Phương tiện', icon: icon('bike') },
-  { id: 'funds', label: 'Quỹ đóng góp', icon: icon('heart') },
+  { id: 'funds', label: 'Quỹ đóng góp', icon: icon('heart'), group: 'Cộng đồng' },
   { id: 'notifications', label: 'Thông báo', icon: icon('bell') },
   { id: 'feedback', label: 'Phản ánh', icon: icon('megaphone') },
   { id: 'rules', label: 'Nội quy', icon: icon('book') },
@@ -19,13 +19,14 @@ const NAV = [
 async function apartment(view) {
   const d = await api('/api/resident/apartment');
   const c = d.canHo;
+  const metrics = [
+    { title: 'Căn hộ', value: c.soCan, detail: `Tầng ${c.tang} · ${label(c.loaiCan)}`, iconName: 'home' },
+    { title: 'Diện tích', value: `${num(c.dienTich)} m²`, detail: label(c.trangThai), iconName: 'building' },
+    { title: 'Nhân khẩu', value: num(d.thanhVien.length), detail: 'đang đăng ký cư trú', iconName: 'users' },
+    { title: 'Phương tiện', value: num(d.phuongTien.length), detail: 'đang gửi tại tòa nhà', iconName: 'car' },
+  ];
   view.innerHTML = `
-    <div class="stats">
-      <div class="stat"><span>Căn hộ</span><strong>${esc(c.soCan)}</strong><small>Tầng ${c.tang} · ${label(c.loaiCan)}</small></div>
-      <div class="stat"><span>Diện tích</span><strong>${num(c.dienTich)} m²</strong><small>${badge(c.trangThai)}</small></div>
-      <div class="stat"><span>Nhân khẩu</span><strong>${d.thanhVien.length}</strong><small>đang đăng ký cư trú</small></div>
-      <div class="stat"><span>Phương tiện</span><strong>${d.phuongTien.length}</strong><small>đang gửi tại tòa nhà</small></div>
-    </div>
+    <div class="stats workspace-metrics">${metrics.map(metricCard).join('')}</div>
     <div class="card"><h3>Thành viên hộ</h3>
     ${table([
       { label: 'Họ tên', render: (r) => `<strong>${esc(r.hoTen)}</strong>` },
